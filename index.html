@@ -1134,17 +1134,36 @@ function edit(f) {
     body = input;
     get = function () { return input.value.trim(); };
   }
+  var advance = true;
   var close = function () { overlay.remove(); };
   var sheet = h('form', { className: 'sheet', onsubmit: function (e) {
     e.preventDefault();
     var v = get();
     if (f.type === 'number' && v && !/^-?\d+(\.\d+)?$/.test(v.replace(/,/g, ''))) return toast('숫자만 입력하세요.', true);
     values[f.id] = v; paint(f); progress(); close();
+    // 엔터(또는 "다음")를 누르면 다음 항목 입력창을 바로 엽니다.
+    var next = fields[fields.indexOf(f) + 1];
+    if (advance && next) {
+      next.el.scrollIntoView({ block: 'center', inline: 'center' });
+      edit(next);
+    } else if (advance) {
+      toast('마지막 항목입니다. 내용을 확인하고 저장하고 제출하세요.');
+    }
   } },
     h('h2', { text: f.no + '. ' + (f.label || (f.type === 'sign' ? '서명' : '입력')) + (f.required ? ' (필수)' : '') }),
     body,
-    h('p', { className: 'row' }, h('button', { className: 'primary', text: '확인' }),
+    f.type === 'multiline' ? h('div', { className: 'muted', text: '줄바꿈은 Enter, 다음 항목은 Ctrl+Enter' }) : null,
+    h('p', { className: 'row' },
+      h('button', { className: 'primary', text: fields.indexOf(f) < fields.length - 1 ? '다음 ▶' : '확인' }),
+      h('button', { type: 'button', text: '확인(닫기)', onclick: function () { advance = false; sheet.requestSubmit(); } }),
       h('button', { type: 'button', text: '취소', onclick: close })));
+  // 드롭박스는 Enter로 제출되지 않는 브라우저가 있어 직접 처리하고, 여러 줄은 Ctrl+Enter로 넘어갑니다.
+  sheet.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    var t = e.target;
+    if (t.tagName === 'TEXTAREA' && !(e.ctrlKey || e.metaKey)) return;
+    if (t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') { e.preventDefault(); sheet.requestSubmit(); }
+  });
   var overlay = h('div', { className: 'overlay' }, sheet);
   document.body.append(overlay);
   if (input) input.focus();
