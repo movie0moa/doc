@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>문서 취합기</title>
+<script>
+// ★ 설치할 때 아래 한 줄만 바꾸세요. 따옴표 안에 Apps Script 웹 앱 주소(/exec 로 끝남)를 붙여넣습니다.
+var API_URL = '여기에_웹앱_주소를_붙여넣으세요';
+</script>
 </head>
 <body>
 <style>
@@ -63,9 +67,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>
-// 배포한 Apps Script 웹 앱의 /exec 주소
-var API_URL = 'https://script.google.com/macros/s/AKfycbzpzuTT-SzCTrsmeQXaACvyYbPV_8Od8r143jOwMFARCH7_lYEfNiWv08GUFDDArHV-_w/exec';
-
 var params = new URLSearchParams(location.search);
 var clean = function (s) { return String(s || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 64); };
 var BOOT = { formId: clean(params.get('f')), token: clean(params.get('t')) };
@@ -151,7 +152,7 @@ var KEY = '';
 try { KEY = sessionStorage.getItem('adminKey') || ''; } catch (e) {}
 var app = $('#app');
 var listView = { q: '', state: '' };
-var TYPE_NAMES = { text: '일반', multiline: '여러 줄', number: '숫자', date: '날짜', check: '체크', sign: '서명' };
+var TYPE_NAMES = { text: '일반', multiline: '여러 줄', number: '숫자', date: '날짜', check: '체크', sign: '서명', select: '드롭박스' };
 
 function screen() { app.textContent = ''; app.append.apply(app, [].slice.call(arguments).flat().filter(Boolean)); window.scrollTo(0, 0); }
 function admin(name) {
@@ -563,11 +564,18 @@ async function editor(id, copying) {
       var no = h('input', { type: 'text', value: f.no, size: 3, maxLength: 6, title: '번호',
         oninput: function () { f.no = no.value; setTag(); } });
       var type = h('select', { disabled: locked, onchange: function () {
-        f.type = type.value; setTag();
+        f.type = type.value; setTag(); syncOpts();
+        if (f.type === 'select' && !f.options) { f.options = []; }
         if (f.type === 'multiline' && f.h < 0.08) { f.h = Math.min(0.08, 1 - f.y); f.w = Math.min(0.5, 1 - f.x); place(f.el, f); }
         if (f.type === 'sign' && f.h < 0.045) { f.h = Math.min(0.045, 1 - f.y); place(f.el, f); }
       } }, Object.keys(TYPE_NAMES).map(function (k) { return h('option', { value: k, text: TYPE_NAMES[k] }); }));
       type.value = f.type;
+      var opts = h('textarea', { rows: 3, disabled: locked, placeholder: '선택지를 한 줄에 하나씩\n상\n중\n하',
+        value: (f.options || []).join('\n'),
+        oninput: function () { f.options = opts.value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean); } });
+      var optBox = h('div', {}, h('div', { className: 'muted', text: '선택지 (한 줄에 하나씩)' }), opts);
+      var syncOpts = function () { optBox.style.display = f.type === 'select' ? '' : 'none'; };
+      syncOpts();
       var label = h('input', { type: 'text', value: f.label, placeholder: '항목 이름 (예: 성명)',
         oninput: function () { f.label = label.value; } });
       label.style.width = '100%';
@@ -577,7 +585,7 @@ async function editor(id, copying) {
         h('div', { className: 'row' }, no, type, h('label', { className: 'inline' }, req, '필수'),
           h('button', { className: 'danger', text: '삭제', disabled: locked, onclick: function (e) {
             e.stopPropagation(); form.fields.splice(form.fields.indexOf(f), 1); drawFields();
-          } })), label);
+          } })), label, optBox);
       f.item.addEventListener('focusin', function () { select(f); f.el.scrollIntoView({ block: 'nearest' }); });
       fieldList.append(f.item);
     });
@@ -640,7 +648,7 @@ async function editor(id, copying) {
       var res = await admin('adminSaveForm', {
         id: form.id, title: title.value, description: desc.value, pdfBase64: newPdf ? pdfB64 : '',
         fields: form.fields.map(function (f) {
-          return { id: f.id, no: f.no, label: f.label, type: f.type, required: f.required, page: f.page,
+          return { id: f.id, options: f.options || [], no: f.no, label: f.label, type: f.type, required: f.required, page: f.page,
             x: f.x, y: f.y, w: f.w, h: f.h, marker: f.marker };
         }),
         mode: mode.value, roster: people, allowResubmit: resubmit.checked, hideMarkers: hide.checked,
@@ -1110,6 +1118,13 @@ function edit(f) {
     input = h('input', { type: 'checkbox', checked: !!values[f.id] });
     body = h('label', { className: 'inline' }, input, f.label || '확인했습니다');
     get = function () { return input.checked; };
+  } else if (f.type === 'select') {
+    input = h('select', {}, h('option', { value: '', text: '선택하세요' }),
+      (f.options || []).map(function (o) { return h('option', { value: o, text: o }); }));
+    input.style.width = '100%';
+    input.value = values[f.id] || '';
+    body = input;
+    get = function () { return input.value; };
   } else {
     if (f.type === 'multiline') input = h('textarea', { rows: 5, maxLength: 1000 });
     else input = h('input', { type: f.type === 'date' ? 'date' : 'text', maxLength: f.type === 'number' ? 30 : 200 });
@@ -1157,6 +1172,10 @@ start();
 </script>
 <script>
 (function () {
+  if (!/\/exec$/.test(API_URL)) {
+    document.body.append('설정이 필요합니다. index.html 위쪽의 API_URL 에 웹 앱 주소(/exec 로 끝남)를 입력한 뒤 다시 올려 주세요.');
+    return;
+  }
   var name = BOOT.formId ? 'Fill' : 'Admin';
   document.title = BOOT.formId ? '문서 작성' : '문서 취합기';
   document.body.append(document.getElementById('page-' + name).content.cloneNode(true));
