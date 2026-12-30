@@ -42,7 +42,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbyfys3hexN2YyXOKEppDUJ9G7
   .overlay{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:20}
   .sheet{background:#fff;width:100%;max-width:560px;border-radius:14px 14px 0 0;padding:16px;max-height:90vh;overflow:auto}
   .sig{width:100%;height:200px;border:1px dashed var(--muted);border-radius:8px;touch-action:none;background:#fff}
-  #toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;z-index:40;max-width:92vw;display:none}
+  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;z-index:40;max-width:92vw;display:none}
   #toast.err{background:var(--danger)}
   #busy{position:fixed;inset:0;background:#fff9;display:none;align-items:center;justify-content:center;z-index:30;font-weight:600}
 </style>
@@ -55,6 +55,11 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbyfys3hexN2YyXOKEppDUJ9G7
   .item input[type=text]{width:auto}
   .auth{max-width:440px;margin:0 auto}.pattern{display:block;width:240px;height:240px;touch-action:none;border:1px solid var(--line);border-radius:8px;background:#fff}
   .users button{padding:5px 9px;font-size:13px}.users td,.users th{white-space:nowrap}
+  .item .row{gap:6px;flex-wrap:nowrap}.item .row input[title="번호"]{width:52px;padding:8px 6px}.item .row select{padding:8px 4px;max-width:96px}.item .row button{padding:8px 10px}
+  .toolbar{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;background:#fafbfd;position:sticky;top:0;z-index:3}
+  .toolbar .row{margin-bottom:6px}.toolbar button{padding:5px 9px;font-size:13px}
+  .marquee{position:absolute;border:1px dashed var(--accent);background:#1f5fd122;pointer-events:none;z-index:5}
+  .page{user-select:none;-webkit-user-select:none}
   .handle{position:absolute;right:0;bottom:0;width:12px;height:12px;background:var(--accent);cursor:nwse-resize}
   .box{cursor:move;touch-action:none}
   .list td .row{gap:5px} .list button{padding:5px 9px;font-size:13px}
@@ -152,7 +157,7 @@ var KEY = '';
 try { KEY = sessionStorage.getItem('adminKey') || ''; } catch (e) {}
 var app = $('#app');
 var listView = { q: '', state: '' };
-var TYPE_NAMES = { text: '일반', multiline: '여러 줄', number: '숫자', date: '날짜', check: '체크', sign: '서명', select: '드롭박스' };
+var TYPE_NAMES = { text: '일반', multiline: '여러 줄', number: '숫자', date: '날짜', check: '체크', sign: '서명', select: '드롭박스', hand: '손글씨' };
 
 function screen() { app.textContent = ''; app.append.apply(app, [].slice.call(arguments).flat().filter(Boolean)); window.scrollTo(0, 0); }
 function admin(name) {
@@ -353,7 +358,7 @@ function downloadCsv(d) {
     .concat(d.submissions.map(function (s) {
       return [new Date(s.at).toLocaleString('ko-KR'), s.name, s.code].concat(d.config.fields.map(function (f) {
         var v = s.values[f.id];
-        return f.type === 'check' ? (v ? 'O' : '') : f.type === 'sign' ? (v ? '서명함' : '') : v;
+        return f.type === 'check' ? (v ? 'O' : '') : f.type === 'sign' ? (v ? '서명함' : '') : f.type === 'hand' ? (v ? '손글씨' : '') : v;
       }));
     }));
   var text = '﻿' + rows.map(function (r) { return r.map(cell).join(','); }).join('\r\n');
@@ -481,6 +486,7 @@ async function editor(id, copying) {
   var form = { id: '', title: '', description: '', fields: [], mode: 'open', allowResubmit: false,
     hideMarkers: true, deadline: '', status: 'open' };
   var roster = [], locked = false, pdf = null, pdfB64 = '', newPdf = false, sel = null, adding = false, pageEls = [];
+  var selSet = [], hist = [], redo = [], pend = null, lastNudge = 0;
   if (id) {
     busy(true);
     try {
@@ -525,13 +531,126 @@ async function editor(id, copying) {
   var deadline = h('input', { type: 'datetime-local', value: dl ? dl.getFullYear() + '-' + pad(dl.getMonth() + 1) + '-' +
     pad(dl.getDate()) + 'T' + pad(dl.getHours()) + ':' + pad(dl.getMinutes()) : '' });
 
-  function select(f) {
-    sel = f;
+  var clamp = function (v, lo, hi) { return Math.min(hi, Math.max(lo, v)); };
+  var selInfo = h('span', { className: 'muted' });
+  var undoBtn = h('button', { text: '↶ 되돌리기', title: 'Ctrl+Z', disabled: true, onclick: function () { undo(); } });
+  var redoBtn = h('button', { text: '↷ 다시', title: 'Ctrl+Y', disabled: true, onclick: function () { redoIt(); } });
+  var delBtn = h('button', { className: 'danger', text: '선택 삭제', title: 'Delete', disabled: locked, onclick: function () { delSelected(); } });
+  var allBtn = h('button', { text: '전체 선택', title: 'Ctrl+A', onclick: function () { selectAll(); } });
+  var needSel = function (n) { if (selSet.length < (n || 1)) { toast(n > 1 ? '2개 이상 선택하세요.' : '먼저 항목을 선택하세요.', true); return false; } return true; };
+  var groupBtns = [
+    h('button', { text: '크기 −', title: '선택 항목을 10% 줄이기', onclick: function () { scaleSel(0.9); } }),
+    h('button', { text: '크기 +', title: '선택 항목을 10% 키우기', onclick: function () { scaleSel(1.1); } }),
+    h('button', { text: '크기 맞춤', title: '첫 번째로 선택한 항목과 같은 크기로', onclick: function () { matchSel('size'); } }),
+    h('button', { text: '왼쪽 맞춤', title: '첫 번째로 선택한 항목의 왼쪽에 맞추기', onclick: function () { matchSel('x'); } }),
+    h('button', { text: '위쪽 맞춤', title: '첫 번째로 선택한 항목의 위쪽에 맞추기', onclick: function () { matchSel('y'); } })];
+
+  function strip(f) { var o = {}; Object.keys(f).forEach(function (k) { if (k !== 'el' && k !== 'item' && k !== 'chk') o[k] = f[k]; }); return o; }
+  function snap() { return JSON.stringify(form.fields.map(strip)); }
+  function syncHist() { undoBtn.disabled = !hist.length; redoBtn.disabled = !redo.length; }
+  function pushRaw(state) { hist.push(state); if (hist.length > 100) hist.shift(); redo = []; syncHist(); }
+  function restore(state) { form.fields = JSON.parse(state); selSet = []; sel = null; drawFields(); syncHist(); }
+  function undo() { if (!hist.length) return toast('되돌릴 작업이 없습니다.'); redo.push(snap()); restore(hist.pop()); }
+  function redoIt() { if (!redo.length) return toast('다시 실행할 작업이 없습니다.'); hist.push(snap()); restore(redo.pop()); }
+  /** 입력칸을 고칠 때 칸에서 나가면 한 번의 작업으로 기록합니다. */
+  function track(el) {
+    el.addEventListener('focus', function () { pend = snap(); });
+    el.addEventListener('change', function () { if (pend !== null && pend !== snap()) pushRaw(pend); pend = null; });
+  }
+  function refreshSel() {
     form.fields.forEach(function (x) {
-      if (x.el) x.el.classList.toggle('sel', x === f);
-      if (x.item) x.item.classList.toggle('sel', x === f);
+      var on = selSet.indexOf(x) >= 0;
+      if (x.el) x.el.classList.toggle('sel', on);
+      if (x.item) x.item.classList.toggle('sel', on);
+      if (x.chk) x.chk.checked = on;
+    });
+    selInfo.textContent = selSet.length ? selSet.length + '개 선택' : '';
+  }
+  function select(f, additive) {
+    if (!f) selSet = [];
+    else if (additive) { var i = selSet.indexOf(f); if (i >= 0) selSet.splice(i, 1); else selSet.push(f); }
+    else selSet = [f];
+    sel = selSet[selSet.length - 1] || null;
+    refreshSel();
+  }
+  function selectAll() { selSet = form.fields.slice(); sel = selSet[selSet.length - 1] || null; refreshSel(); }
+  function delSelected() {
+    if (locked) return toast('제출된 내용이 있는 문서는 항목을 삭제할 수 없습니다.', true);
+    if (!needSel()) return;
+    var n = selSet.length;
+    pushRaw(snap());
+    form.fields = form.fields.filter(function (x) { return selSet.indexOf(x) < 0; });
+    selSet = []; sel = null; drawFields();
+    toast(n + '개를 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.');
+  }
+  function nudge(dx, dy, resize) {
+    if (!selSet.length) return;
+    var now = Date.now();
+    if (now - lastNudge > 700) pushRaw(snap()); // 연속 이동은 한 번으로 묶습니다.
+    lastNudge = now;
+    selSet.forEach(function (g) {
+      if (resize) { g.w = clamp(g.w + dx, 0.015, 1 - g.x); g.h = clamp(g.h + dy, 0.012, 1 - g.y); }
+      else { g.x = clamp(g.x + dx, 0, 1 - g.w); g.y = clamp(g.y + dy, 0, 1 - g.h); }
+      place(g.el, g);
     });
   }
+  function scaleSel(k) {
+    if (!needSel()) return;
+    pushRaw(snap());
+    selSet.forEach(function (g) {
+      g.w = clamp(g.w * k, 0.015, 1 - g.x); g.h = clamp(g.h * k, 0.012, 1 - g.y); place(g.el, g);
+    });
+  }
+  function matchSel(what) {
+    if (!needSel(2)) return;
+    pushRaw(snap());
+    var b = selSet[0];
+    selSet.forEach(function (g) {
+      if (what === 'size') { g.w = clamp(b.w, 0.015, 1 - g.x); g.h = clamp(b.h, 0.012, 1 - g.y); }
+      if (what === 'x') g.x = clamp(b.x, 0, 1 - g.w);
+      if (what === 'y') g.y = clamp(b.y, 0, 1 - g.h);
+      place(g.el, g);
+    });
+  }
+  /** 빈 곳을 끌어 사각형 안에 걸리는 항목을 모두 선택합니다. 터치 화면은 스크롤을 우선합니다. */
+  function startMarquee(pageEl, pi, e) {
+    if (e.pointerType === 'touch') return;
+    e.preventDefault();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    var r = pageEl.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    var base = (e.shiftKey || e.ctrlKey || e.metaKey) ? selSet.slice() : [];
+    var box = h('div', { className: 'marquee' });
+    pageEl.append(box);
+    var move = function (ev) {
+      var x0 = Math.min(sx, ev.clientX) - r.left, y0 = Math.min(sy, ev.clientY) - r.top;
+      var x1 = Math.max(sx, ev.clientX) - r.left, y1 = Math.max(sy, ev.clientY) - r.top;
+      box.style.left = x0 + 'px'; box.style.top = y0 + 'px'; box.style.width = (x1 - x0) + 'px'; box.style.height = (y1 - y0) + 'px';
+      var hit = form.fields.filter(function (f) {
+        return f.page === pi && base.indexOf(f) < 0 && f.x * r.width < x1 && (f.x + f.w) * r.width > x0 &&
+          f.y * r.height < y1 && (f.y + f.h) * r.height > y0;
+      });
+      selSet = base.concat(hit); sel = selSet[selSet.length - 1] || null; refreshSel();
+    };
+    var up = function () { box.remove(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    move(e);
+  }
+  var onKey = function (e) {
+    if (!document.body.contains(pagesBox)) return document.removeEventListener('keydown', onKey);
+    var t = e.target, typing = !!(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)), mod = e.ctrlKey || e.metaKey, k = (e.key || '').toLowerCase();
+    if (typing) return;
+    if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redoIt(); else undo(); }
+    else if (mod && k === 'y') { e.preventDefault(); redoIt(); }
+    else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
+    else if (k === 'delete' || k === 'backspace') { if (selSet.length) { e.preventDefault(); delSelected(); } }
+    else if (k === 'escape') { adding = false; addBtn.className = ''; select(null); }
+    else if (/^arrow(left|right|up|down)$/.test(k) && selSet.length) {
+      e.preventDefault();
+      var step = e.shiftKey ? 0.01 : 0.002;
+      nudge(k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0, k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0, e.altKey);
+    }
+  };
+  document.addEventListener('keydown', onKey);
   function drawFields() {
     pageEls.forEach(function (p) { p.querySelectorAll('.box').forEach(function (b) { b.remove(); }); });
     fieldList.textContent = '';
@@ -545,18 +664,24 @@ async function editor(id, copying) {
       place(f.el, f);
       if (pageEls[f.page]) pageEls[f.page].append(f.el);
       f.el.addEventListener('pointerdown', function (e) {
-        e.preventDefault(); e.stopPropagation(); select(f);
+        e.preventDefault(); e.stopPropagation();
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        if (e.shiftKey || e.ctrlKey || e.metaKey) { select(f, true); return; }
+        if (selSet.indexOf(f) < 0) select(f); else { sel = f; }
         f.item.scrollIntoView({ block: 'nearest' });
+        // 선택된 항목이 여러 개면 함께 움직이고 함께 크기가 바뀝니다.
         var resize = e.target === handle, rect = f.el.parentNode.getBoundingClientRect();
-        var sx = e.clientX, sy = e.clientY, o = { x: f.x, y: f.y, w: f.w, h: f.h };
+        var group = selSet.slice(), sx = e.clientX, sy = e.clientY, before = snap(), moved = false;
+        var orig = group.map(function (g) { return { x: g.x, y: g.y, w: g.w, h: g.h }; });
         var move = function (ev) {
+          if (!moved) { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 3) return; moved = true; pushRaw(before); }
           var dx = (ev.clientX - sx) / rect.width, dy = (ev.clientY - sy) / rect.height;
-          if (resize) {
-            f.w = Math.min(1 - f.x, Math.max(0.015, o.w + dx)); f.h = Math.min(1 - f.y, Math.max(0.012, o.h + dy));
-          } else {
-            f.x = Math.min(1 - f.w, Math.max(0, o.x + dx)); f.y = Math.min(1 - f.h, Math.max(0, o.y + dy));
-          }
-          place(f.el, f);
+          group.forEach(function (g, i) {
+            var o = orig[i];
+            if (resize) { g.w = clamp(o.w + dx, 0.015, 1 - g.x); g.h = clamp(o.h + dy, 0.012, 1 - g.y); }
+            else { g.x = clamp(o.x + dx, 0, 1 - g.w); g.y = clamp(o.y + dy, 0, 1 - g.h); }
+            place(g.el, g);
+          });
         };
         var up = function () { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
@@ -567,7 +692,7 @@ async function editor(id, copying) {
         f.type = type.value; setTag(); syncOpts();
         if (f.type === 'select' && !f.options) { f.options = []; }
         if (f.type === 'multiline' && f.h < 0.08) { f.h = Math.min(0.08, 1 - f.y); f.w = Math.min(0.5, 1 - f.x); place(f.el, f); }
-        if (f.type === 'sign' && f.h < 0.045) { f.h = Math.min(0.045, 1 - f.y); place(f.el, f); }
+        if ((f.type === 'sign' || f.type === 'hand') && f.h < 0.045) { f.h = Math.min(0.045, 1 - f.y); place(f.el, f); }
       } }, Object.keys(TYPE_NAMES).map(function (k) { return h('option', { value: k, text: TYPE_NAMES[k] }); }));
       type.value = f.type;
       var opts = h('textarea', { rows: 3, disabled: locked, placeholder: '선택지를 한 줄에 하나씩\n상\n중\n하',
@@ -581,27 +706,30 @@ async function editor(id, copying) {
       label.style.width = '100%';
       var req = h('input', { type: 'checkbox', checked: f.required,
         onchange: function () { f.required = req.checked; } });
-      f.item = h('div', { className: 'item', onclick: function () { select(f); } },
-        h('div', { className: 'row' }, no, type, h('label', { className: 'inline' }, req, '필수'),
+      f.chk = h('input', { type: 'checkbox', title: '여러 개 선택', onchange: function () { select(f, true); } });
+      track(no); track(type); track(label); track(opts); track(req);
+      f.item = h('div', { className: 'item', onclick: function (e) { if (e.target !== f.chk) select(f, e.ctrlKey || e.metaKey || e.shiftKey); } },
+        h('div', { className: 'row' }, f.chk, no, type, h('label', { className: 'inline' }, req, '필수'),
           h('button', { className: 'danger', text: '삭제', disabled: locked, onclick: function (e) {
-            e.stopPropagation(); form.fields.splice(form.fields.indexOf(f), 1); drawFields();
+            e.stopPropagation(); pushRaw(snap()); form.fields.splice(form.fields.indexOf(f), 1); drawFields();
           } })), label, optBox);
-      f.item.addEventListener('focusin', function () { select(f); f.el.scrollIntoView({ block: 'nearest' }); });
+      f.item.addEventListener('focusin', function (e) { if (e.target !== f.chk && selSet.indexOf(f) < 0) select(f); f.el.scrollIntoView({ block: 'nearest' }); });
       fieldList.append(f.item);
     });
-    select(sel);
+    selSet = selSet.filter(function (x) { return form.fields.indexOf(x) >= 0; });
+    sel = selSet[selSet.length - 1] || null; refreshSel();
   }
 
   async function show() {
     pageEls = await renderPages(pdf, pagesBox);
     pageEls.forEach(function (el, i) {
       el.addEventListener('pointerdown', function (e) {
-        if (!adding || locked) return;
+        if (!(adding && !locked)) return startMarquee(el, i, e);
         var r = el.getBoundingClientRect();
         var next = form.fields.reduce(function (m, f) { return Math.max(m, parseInt(f.no, 10) || 0); }, 0) + 1;
         var f = { no: String(next), label: '', type: 'text', required: true, page: i, marker: null,
           x: Math.min(0.8, (e.clientX - r.left) / r.width), y: Math.max(0, (e.clientY - r.top) / r.height - 0.015), w: 0.2, h: 0.03 };
-        form.fields.push(f); sel = f; adding = false; addBtn.className = ''; drawFields();
+        pushRaw(snap()); form.fields.push(f); selSet = [f]; sel = f; adding = false; addBtn.className = ''; drawFields();
       });
     });
     drawFields();
@@ -611,7 +739,7 @@ async function editor(id, copying) {
     if (form.fields.length && !confirm('현재 항목 설정을 지우고 번호를 다시 찾을까요?')) return;
     busy(true);
     try {
-      form.fields = await detect(pdf, pattern.value); sel = null; drawFields(); busy(false);
+      pushRaw(snap()); form.fields = await detect(pdf, pattern.value); selSet = []; sel = null; drawFields(); busy(false);
       toast(form.fields.length ? form.fields.length + '개의 번호를 찾았습니다.' : '번호를 찾지 못했습니다. 직접 추가해 주세요.');
     } catch (e) { fail(e); }
   }
@@ -629,7 +757,7 @@ async function editor(id, copying) {
         await PDFLib.PDFDocument.load(b64ToBytes(b64));
         pdf = await openPdf(b64); pdfB64 = b64; newPdf = true;
         if (!title.value) title.value = f.name.replace(/\.pdf$/i, '');
-        form.fields = await detect(pdf, pattern.value); sel = null;
+        form.fields = await detect(pdf, pattern.value); sel = null; selSet = []; hist = []; redo = []; syncHist();
         await show(); busy(false);
         toast(form.fields.length ? form.fields.length + '개의 번호를 찾았습니다. 종류를 지정하세요.' : '번호를 찾지 못했습니다. 항목을 직접 추가하세요.');
       } catch (e) { file.value = ''; fail('PDF를 열 수 없습니다. 암호가 걸린 파일인지 확인하세요. ' + e.message); }
@@ -675,6 +803,10 @@ async function editor(id, copying) {
         h('div', { className: 'muted', text: '파란 상자를 끌어 옮기고, 오른쪽 아래 모서리로 크기를 조절하세요.' }),
         h('p', {}, pattern),
         h('p', { className: 'row' }, h('button', { text: '번호 다시 찾기', disabled: locked, onclick: redetect }), addBtn),
+        h('div', { className: 'toolbar' },
+          h('div', { className: 'row' }, undoBtn, redoBtn, allBtn, delBtn, selInfo),
+          h('div', { className: 'row' }, groupBtns),
+          h('div', { className: 'muted', text: 'Shift·Ctrl+클릭, 또는 PDF 빈 곳을 끌어 여러 개 선택 · 선택 후 끌면 함께 이동, 오른쪽 아래 모서리를 끌면 함께 크기 조절 · 화살표 이동(Shift 크게, Alt 크기) · Delete 삭제 · Ctrl+Z 되돌리기' })),
         fieldList)));
 
   if (pdfB64) {
@@ -696,7 +828,7 @@ async function fieldImage(f, value, wPt, hPt) {
   var c = h('canvas', { width: Math.max(8, Math.round(wPt * s)), height: Math.max(8, Math.round(hPt * s)) });
   var g = c.getContext('2d');
   g.fillStyle = '#000';
-  if (f.type === 'sign') {
+  if (f.type === 'sign' || f.type === 'hand') {
     var img = await loadImage(value);
     var k = Math.min(c.width / img.width, c.height / img.height);
     g.drawImage(img, (c.width - img.width * k) / 2, (c.height - img.height * k) / 2, img.width * k, img.height * k);
@@ -756,7 +888,7 @@ async function buildPdf(data, pdfB64, subs, sigCache) {
       }
       var v = subs[n].values[f.id];
       if (!v) continue;
-      if (f.type === 'sign') {
+      if (f.type === 'sign' || f.type === 'hand') {
         if (!sigCache[v]) sigCache[v] = await admin('adminGetSignature', data.config.id, v);
         v = sigCache[v];
       }
@@ -960,7 +1092,7 @@ function paint(f) {
   var v = values[f.id];
   f.el.className = 'box' + (v ? ' done' : f.required ? ' req' : '');
   f.el.textContent = '';
-  if (v && f.type === 'sign') f.el.append(h('img', { src: v, alt: '서명' }));
+  if (v && (f.type === 'sign' || f.type === 'hand')) f.el.append(h('img', { src: v, alt: f.type === 'hand' ? '손글씨' : '서명' }));
   else f.el.textContent = v ? (f.type === 'check' ? '✔' : v) : f.no + (f.label ? ' ' + f.label : '') + (f.required ? ' *' : '');
 }
 
@@ -1066,12 +1198,29 @@ function signData(canvas) {
   return url;
 }
 
+/** 그림 주위의 빈 여백을 잘라 글씨가 칸을 최대한 채우게 합니다. */
+function trimInk(canvas) {
+  var w = canvas.width, hgt = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, w, hgt).data;
+  var x0 = w, y0 = hgt, x1 = -1, y1 = -1;
+  for (var y = 0; y < hgt; y++) for (var x = 0; x < w; x++) {
+    if (d[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return canvas;
+  var pad = 14;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(hgt - 1, y1 + pad);
+  var out = document.createElement('canvas');
+  out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(canvas, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+
 function edit(f) {
   var body, get, input;
-  if (f.type === 'sign') {
+  if (f.type === 'sign' || f.type === 'hand') {
+    var hand = f.type === 'hand';
     var canvas = h('canvas', { className: 'sig', width: 1000, height: 400 });
     var g = canvas.getContext('2d'), drawing = false, dirty = false, cleared = false;
-    g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.lineWidth = hand ? 10 : 7; g.lineCap = 'round'; g.lineJoin = 'round';
     var pos = function (e) {
       var r = canvas.getBoundingClientRect();
       return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
@@ -1104,16 +1253,16 @@ function edit(f) {
     } });
     file.style.display = 'none';
     body = [
-      h('p', { className: 'muted', text: '아래 칸에 직접 서명하거나, 서명 파일(PNG·JPG·PDF)을 올리세요.' }),
+      h('p', { className: 'muted', text: hand ? '아래 칸에 손가락이나 펜으로 크게 쓰세요. 쓴 글씨는 칸 크기에 맞춰 자동으로 줄어듭니다.' : '아래 칸에 직접 서명하거나, 서명 파일(PNG·JPG·PDF)을 올리세요.' }),
       canvas,
       h('div', { className: 'row' },
-        h('button', { type: 'button', text: '서명 파일 올리기', onclick: function () { file.click(); } }),
+        hand ? null : h('button', { type: 'button', text: '서명 파일 올리기', onclick: function () { file.click(); } }),
         h('button', { type: 'button', text: '지우기', onclick: function () {
           g.clearRect(0, 0, canvas.width, canvas.height); dirty = false; cleared = true;
           uploaded = null; bgLabel.style.display = 'none';
         } }),
         bgLabel, file)];
-    get = function () { return dirty ? signData(canvas) : cleared ? '' : values[f.id] || ''; };
+    get = function () { return dirty ? signData(hand ? trimInk(canvas) : canvas) : cleared ? '' : values[f.id] || ''; };
   } else if (f.type === 'check') {
     input = h('input', { type: 'checkbox', checked: !!values[f.id] });
     body = h('label', { className: 'inline' }, input, f.label || '확인했습니다');
@@ -1150,7 +1299,7 @@ function edit(f) {
       toast('마지막 항목입니다. 내용을 확인하고 저장하고 제출하세요.');
     }
   } },
-    h('h2', { text: f.no + '. ' + (f.label || (f.type === 'sign' ? '서명' : '입력')) + (f.required ? ' (필수)' : '') }),
+    h('h2', { text: f.no + '. ' + (f.label || (f.type === 'sign' ? '서명' : f.type === 'hand' ? '손글씨' : '입력')) + (f.required ? ' (필수)' : '') }),
     body,
     f.type === 'multiline' ? h('div', { className: 'muted', text: '줄바꿈은 Enter, 다음 항목은 Ctrl+Enter' }) : null,
     h('p', { className: 'row' },
