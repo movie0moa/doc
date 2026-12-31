@@ -110,6 +110,11 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbyfys3hexN2YyXOKEppDUJ9G7
   .flhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}.flhead label{white-space:nowrap;flex:none}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.chip{flex:1 1 40%;min-height:52px;font-size:17px}.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
   .sheet input[type=checkbox]{width:24px;height:24px}
+  .tbtn{float:right;min-height:0!important;padding:4px 10px!important;font-size:13px;font-weight:400}
+  .overlay.ghost{background:transparent;pointer-events:none}
+  .overlay.ghost .sheet{pointer-events:auto;box-shadow:0 -4px 24px #0004}
+  .box.active{outline:3px solid #f59e0b;outline-offset:1px;z-index:5}
+  .fc.active{border-color:#f59e0b}
   .sheet .nav{display:flex;gap:8px;margin:12px 0 8px}.sheet .nav .primary{flex:1}
   .sheet .sub{display:flex;gap:8px}.sheet .sub button{flex:1}
   .sheet h2 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
@@ -1322,7 +1327,7 @@ function narrow() { return window.matchMedia && window.matchMedia('(max-width: 7
 var nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
 /** 작성 중 뒤로가기·새로고침·창 닫기로 내용이 사라지지 않게 먼저 경고합니다. */
-var submitted = false, guardOn = false, curClose = null;
+var submitted = false, guardOn = false, curClose = null, sheetAlpha = 1;
 function dirty() { return !submitted && Object.keys(values).some(function (k) { return values[k]; }); }
 function askLeave() {
   if (document.getElementById('leaveAsk')) return;
@@ -1640,6 +1645,7 @@ function trimInk(canvas) {
 }
 
 function edit(f) {
+  if (curClose) curClose();
   var body, get, input, dir = 1;
   var idx = fields.indexOf(f);
   if (f.type === 'sign' || f.type === 'hand') {
@@ -1723,7 +1729,7 @@ function edit(f) {
     body = input;
     get = function () { return input.value.trim(); };
   }
-  var close = function () { overlay.remove(); curClose = null; if (vv) vv.removeEventListener('resize', fit); };
+  var close = function () { overlay.remove(); curClose = null; if (f.el) f.el.classList.remove('active'); if (f.card) f.card.classList.remove('active'); if (vv) vv.removeEventListener('resize', fit); };
   var vv = window.visualViewport;
   var fit = function () { if (!vv) return; overlay.style.top = vv.offsetTop + 'px'; overlay.style.height = vv.height + 'px'; overlay.style.bottom = 'auto'; };
   var sheet = h('form', { className: 'sheet', onsubmit: function (e) {
@@ -1741,7 +1747,9 @@ function edit(f) {
     }
   } },
     h('h2', { text: f.no + '. ' + (f.label || (f.type === 'sign' ? '서명' : f.type === 'hand' ? '손글씨' : '입력')) + (f.required ? ' (필수)' : '') },
-      h('small', { text: (idx + 1) + ' / ' + fields.length })),
+      h('small', { text: (idx + 1) + ' / ' + fields.length }),
+      h('button', { type: 'button', className: 'tbtn', text: '◐ 투명', title: '입력창을 투명하게 해서 뒤의 문서를 봅니다 (누를 때마다 단계 변경)',
+        onclick: function () { sheetAlpha = sheetAlpha === 1 ? 0.55 : sheetAlpha > 0.4 ? 0.25 : 1; applyAlpha(); } })),
     body,
     f.type === 'multiline' ? h('div', { className: 'muted', text: '줄바꿈은 Enter, 다음 항목은 Ctrl+Enter' }) : null,
     h('div', { className: 'nav' },
@@ -1758,8 +1766,24 @@ function edit(f) {
     if (t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') { e.preventDefault(); sheet.requestSubmit(); }
   });
   var overlay = h('div', { className: 'overlay' }, sheet);
+  var applyAlpha = function () {
+    overlay.classList.toggle('ghost', sheetAlpha < 1);
+    sheet.style.background = sheetAlpha < 1 ? 'rgba(255,255,255,' + sheetAlpha + ')' : '';
+    sheet.querySelectorAll('canvas.sig').forEach(function (c) { c.style.background = sheetAlpha < 1 ? 'rgba(255,255,255,' + Math.min(0.5, sheetAlpha) + ')' : ''; });
+    sheet.querySelectorAll('input[type=text],input[type=date],textarea,select').forEach(function (c) { c.style.background = sheetAlpha < 1 ? 'rgba(255,255,255,0.85)' : ''; });
+  };
   document.body.append(overlay);
   curClose = close;
+  applyAlpha();
+  // 문서 보기에서는 입력 중인 칸을 강조하고, 입력창에 가려지지 않게 화면 위쪽으로 올립니다.
+  if (f.el) {
+    f.el.classList.add('active');
+    if (mode === 'doc') {
+      var top = f.el.getBoundingClientRect().top;
+      if (top > window.innerHeight * 0.3 || top < 90) window.scrollBy(0, top - 110);
+    }
+  }
+  if (f.card) f.card.classList.add('active');
   if (vv) { vv.addEventListener('resize', fit); fit(); }
   if (input) input.focus();
 }
