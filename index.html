@@ -88,7 +88,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbyfys3hexN2YyXOKEppDUJ9G7
   .item.sel{background:#fff6dc}
   .item>div{grid-column:1/-1}
   .item textarea{font-size:13px}
-  .listhead{display:grid;grid-template-columns:20px 52px 88px minmax(0,1fr) 34px 26px;gap:4px;font-size:12px;color:var(--muted);padding:2px 6px}.listhead span{white-space:nowrap;overflow:hidden}
+  .listhead{display:grid;grid-template-columns:20px 52px 88px minmax(0,1fr) 34px 26px;gap:4px;font-size:12px;color:var(--muted);padding:2px 6px}.listhead input{margin:0}.listhead span{white-space:nowrap;overflow:hidden}
   .sheet.wide{max-width:760px}
   @media(max-width:900px){.panes{grid-template-columns:1fr;height:auto}.pane{max-height:75vh}.work.full .pane{max-height:none}}
 </style><main id="app"></main></template>
@@ -660,6 +660,24 @@ async function editor(id, copying) {
   var onlyBlank = h('input', { type: 'checkbox', onchange: function () { applyFilter(); } });
   var onlySel = h('input', { type: 'checkbox', onchange: function () { applyFilter(); } });
   var stat = h('div', { className: 'muted stat' });
+  // 목록 머리글의 "전체" 체크박스: 지금 화면에 보이는(필터된) 항목 전체에 적용합니다.
+  function visFields() { return form.fields.filter(function (x) { return x.item && x.item.style.display !== 'none'; }); }
+  var headSel = h('input', { type: 'checkbox', title: '보이는 항목 전체 선택/해제', onchange: function () {
+    var v = visFields();
+    if (headSel.checked) v.forEach(function (x) { if (selSet.indexOf(x) < 0) selSet.push(x); });
+    else selSet = selSet.filter(function (x) { return v.indexOf(x) < 0; });
+    sel = selSet[selSet.length - 1] || null; refreshSel();
+  } });
+  var headReq = h('input', { type: 'checkbox', title: '보이는 항목 전체 필수/해제', onchange: function () {
+    var v = visFields(); if (!v.length) return;
+    pushRaw(snap()); v.forEach(function (x) { x.required = headReq.checked; if (x.reqChk) x.reqChk.checked = headReq.checked; });
+    drawFields();
+  } });
+  function syncHead() {
+    var v = visFields(), n = v.filter(function (x) { return selSet.indexOf(x) >= 0; }).length, r = v.filter(function (x) { return x.required; }).length;
+    headSel.checked = v.length > 0 && n === v.length; headSel.indeterminate = n > 0 && n < v.length;
+    headReq.checked = v.length > 0 && r === v.length; headReq.indeterminate = r > 0 && r < v.length;
+  }
   function updateStat(shown) {
     var blank = form.fields.filter(function (f) { return !f.label; }).length;
     if (shown === undefined) shown = form.fields.filter(function (f) { return f.item && f.item.style.display !== 'none'; }).length;
@@ -673,7 +691,7 @@ async function editor(id, copying) {
       if (f.item) f.item.style.display = ok ? '' : 'none';
       if (ok) shown++;
     });
-    updateStat(shown);
+    updateStat(shown); syncHead();
   }
   /** 이름 칸에서 Enter·위·아래 화살표로 다음·이전 항목의 이름 칸으로 이동합니다. */
   function focusLabel(f, d) {
@@ -684,11 +702,21 @@ async function editor(id, copying) {
 
   // ── 항목 이름 일괄 입력 ──
   /** 붙여넣은 글에서 (항목, 새 이름) 쌍을 만듭니다. 번호+이름 형식이면 번호로, 이름만 있으면 순서대로 넣습니다. */
+  /** 현재 번호가 담긴 CSV(엑셀에서 바로 열림)를 내려받습니다. 이름 칸을 채워 "파일에서 불러오기"로 올리면 됩니다. */
+  function sampleCsv() {
+    var q2 = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var rows = [['번호', '항목이름']].concat(form.fields.map(function (f) { return [f.no, f.label || '']; }));
+    var blob = new Blob(['\ufeff' + rows.map(function (r) { return r.map(q2).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob), a = h('a', { href: url, download: '항목이름_샘플.csv' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    toast('샘플 파일을 받았습니다. 엑셀에서 "항목이름" 열을 채워 저장한 뒤 "파일에서 불러오기"로 올리세요.');
+  }
   function parseNames(text, list) {
     var noSet = {};
     list.forEach(function (f) { noSet[f.no] = true; });
     var unq = function (v) { return v.trim().replace(/^"(.*)"$/, '$1').trim().slice(0, 60); };
-    var rows = text.split(/\r?\n/).filter(function (l) { return l.trim() !== ''; }).map(function (l) {
+    var rows = text.split(/\r?\n/).filter(function (l) { return l.trim() !== '' && !/^\s*"?번호"?\s*[\t,]/.test(l); }).map(function (l) {
       var key = null, name = l, i = l.indexOf('\t');
       if (i < 0) i = l.indexOf(',');
       if (i > 0 && noSet[l.slice(0, i).trim()]) {
@@ -770,6 +798,7 @@ async function editor(id, copying) {
         h('li', { text: '번호 + 탭(또는 쉼표) + 이름 형식이면 같은 번호의 항목에 들어갑니다. 지금 이름이 미리 채워져 있으니 고쳐서 적용해도 됩니다.' })),
       h('div', { className: 'row' }, h('label', { className: 'inline', text: '대상' }), scopeSel,
         h('button', { type: 'button', text: '파일에서 불러오기', onclick: function () { fileIn.click(); } }), fileIn,
+        h('button', { type: 'button', text: '샘플 파일(CSV) 받기', title: '번호가 들어 있는 엑셀용 CSV', onclick: function () { sampleCsv(); } }),
         h('button', { type: 'button', text: '목록 복사', onclick: function () { copy(ta.value); } }),
         h('button', { type: 'button', text: '현재 이름으로 되돌려 채우기', onclick: refill })),
       ta, prev,
@@ -809,6 +838,7 @@ async function editor(id, copying) {
       if (x.chk) x.chk.checked = on;
     });
     selInfo.textContent = selSet.length ? selSet.length + '개 선택' : '';
+    if (typeof syncHead === 'function') syncHead();
     if (typeof onlySel !== 'undefined' && onlySel.checked) applyFilter();
   }
   function select(f, additive) {
@@ -958,7 +988,8 @@ async function editor(id, copying) {
         } });
       f.labelInput = label;
       var req = h('input', { type: 'checkbox', checked: f.required, title: '필수',
-        onchange: function () { f.required = req.checked; } });
+        onchange: function () { f.required = req.checked; syncHead(); } });
+      f.reqChk = req;
       f.chk = h('input', { type: 'checkbox', title: '여러 개 선택', onchange: function () { select(f, true); } });
       track(no); track(type); track(label); track(opts); track(req);
       f.item = h('div', { className: 'item', onclick: function (e) { if (e.target !== f.chk) select(f, e.ctrlKey || e.metaKey || e.shiftKey); } },
@@ -1057,7 +1088,7 @@ async function editor(id, copying) {
       h('div', { className: 'row' }, namesBtn, addBtn),
       h('div', { className: 'row' }, q, h('label', { className: 'inline' }, onlyBlank, '이름 없는 것'), h('label', { className: 'inline' }, onlySel, '선택한 것')),
       stat,
-      h('div', { className: 'listhead' }, h('span'), h('span', { text: '번호' }), h('span', { text: '종류' }), h('span', { text: '항목 이름' }), h('span', { text: '필수' }), h('span'))),
+      h('div', { className: 'listhead' }, headSel, h('span', { text: '번호' }), h('span', { text: '종류' }), h('span', { text: '항목 이름' }), headReq, h('span'))),
     fieldList);
   var work = h('div', { className: 'work' },
     h('div', { className: 'workbar row' },
