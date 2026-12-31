@@ -712,7 +712,7 @@ async function editor(id, copying) {
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     toast('샘플 파일을 받았습니다. 엑셀에서 "항목이름" 열을 채워 저장한 뒤 "파일에서 불러오기"로 올리세요.');
   }
-  function parseNames(text, list) {
+  function parseNames(text, list, clearMissing) {
     var noSet = {};
     list.forEach(function (f) { noSet[f.no] = true; });
     var unq = function (v) { return v.trim().replace(/^"(.*)"$/, '$1').trim().slice(0, 60); };
@@ -727,14 +727,15 @@ async function editor(id, copying) {
       return { key: key, name: unq(name), raw: unq(l) };
     });
     var keyed = rows.filter(function (r) { return r.key !== null; }).length;
-    var pairs = [], extra = 0, mode;
+    var pairs = [], extra = 0, mode, matched = 0, missing = 0;
     if (keyed && keyed * 2 >= rows.length) {
       mode = '번호 + 이름';
       var by = {}, used = {};
       rows.forEach(function (r) { if (r.key !== null) (by[r.key] = by[r.key] || []).push(r.name); else extra++; });
       list.forEach(function (f) {
         var a = by[f.no];
-        if (!a) return;
+        if (!a) { missing++; if (clearMissing && f.label) pairs.push([f, '']); return; }
+        matched++;
         var n = used[f.no] = (used[f.no] || 0) + 1;
         var name = a.length === 1 ? a[0] : a[n - 1];
         if (name !== undefined && name !== f.label) pairs.push([f, name]);
@@ -747,7 +748,7 @@ async function editor(id, copying) {
         if (r.raw !== f.label) pairs.push([f, r.raw]);
       });
     }
-    return { pairs: pairs, extra: extra, mode: mode, lines: rows.length };
+    return { pairs: pairs, extra: extra, mode: mode, lines: rows.length, matched: matched, missing: missing };
   }
   function openNames() {
     var byOrder = function (a, b) { return form.fields.indexOf(a) - form.fields.indexOf(b); };
@@ -759,17 +760,24 @@ async function editor(id, copying) {
     ta.style.cssText = 'width:100%;font-family:ui-monospace,Consolas,monospace;font-size:13px;white-space:pre;overflow:auto';
     var prev = h('div', { className: 'muted' });
     var upd = function () {
-      var r = parseNames(ta.value, targets());
-      prev.textContent = '읽은 줄 ' + r.lines + '개 · 방식: ' + r.mode + ' · 바뀔 항목 ' + r.pairs.length + '개' +
-        (r.extra ? ' · 대상이 없어 무시되는 줄 ' + r.extra + '개' : '');
+      var r = parseNames(ta.value, targets(), clearMiss.checked);
+      var t = '읽은 줄 ' + r.lines + '개 · 방식: ' + r.mode;
+      if (r.mode === '번호 + 이름') {
+        t += ' · 번호가 맞는 항목 ' + r.matched + '개 · 파일에 없는 번호 ' + r.missing + '개(' + (clearMiss.checked ? '이름 비움' : '지금 이름 그대로 둠') + ')';
+      }
+      t += ' · 바뀔 항목 ' + r.pairs.length + '개';
+      if (r.mode === '번호 + 이름' && r.matched && !r.pairs.length) t += ' — 이미 모두 같은 이름이라 바꿀 내용이 없습니다.';
+      if (r.extra) t += ' · 대상이 없어 무시되는 줄 ' + r.extra + '개';
+      prev.textContent = t;
       okBtn.disabled = !r.pairs.length;
     };
     var refill = function () {
       ta.value = targets().map(function (f) { return f.no + '\t' + (f.label || ''); }).join('\n'); upd();
     };
+    var clearMiss = h('input', { type: 'checkbox', onchange: function () { upd(); } });
     var close = function () { overlay.remove(); };
     var okBtn = h('button', { className: 'primary', text: '적용', onclick: function () {
-      var r = parseNames(ta.value, targets());
+      var r = parseNames(ta.value, targets(), clearMiss.checked);
       if (!r.pairs.length) return;
       pushRaw(snap());
       r.pairs.forEach(function (p) { p[0].label = p[1]; });
@@ -802,6 +810,7 @@ async function editor(id, copying) {
         h('button', { type: 'button', text: '목록 복사', onclick: function () { copy(ta.value); } }),
         h('button', { type: 'button', text: '현재 이름으로 되돌려 채우기', onclick: refill })),
       ta, prev,
+      h('label', { className: 'inline' }, clearMiss, '파일에 없는 번호는 이름을 비웁니다 (끄면 지금 이름을 그대로 둠)'),
       h('div', { className: 'row', style: 'margin-top:8px' }, rule,
         h('button', { type: 'button', text: '규칙으로 채우기', onclick: function () {
           var list = targets();
