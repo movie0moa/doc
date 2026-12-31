@@ -112,7 +112,11 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbyfys3hexN2YyXOKEppDUJ9G7
   .sheet input[type=checkbox]{width:24px;height:24px}
   .tbtn{float:right;min-height:0!important;padding:4px 10px!important;font-size:13px;font-weight:400}
   .overlay.ghost{background:transparent;pointer-events:none}
-  .overlay.ghost .sheet{pointer-events:auto;box-shadow:0 -4px 24px #0004}
+  .overlay.ghost .sheet{pointer-events:auto;box-shadow:0 0 0 3px var(--accent),0 -6px 28px #0006;border-top:0}
+  .overlay.ghost .sheet h2,.overlay.ghost .sheet p,.overlay.ghost .sheet .muted,.overlay.ghost .sheet label{text-shadow:0 0 2px #fff,0 0 4px #fff,0 0 6px #fff,0 0 8px #fff;color:#111}
+  .overlay.ghost .sheet button{background:#fff;border:2px solid #7d8aa5}
+  .overlay.ghost .sheet button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .overlay.ghost .sheet canvas.sig{border:2px dashed var(--accent)}
   .box.active{outline:3px solid #f59e0b;outline-offset:1px;z-index:5}
   .fc.active{border-color:#f59e0b}
   .sheet .nav{display:flex;gap:8px;margin:12px 0 8px}.sheet .nav .primary{flex:1}
@@ -1749,7 +1753,7 @@ function edit(f) {
     h('h2', { text: f.no + '. ' + (f.label || (f.type === 'sign' ? '서명' : f.type === 'hand' ? '손글씨' : '입력')) + (f.required ? ' (필수)' : '') },
       h('small', { text: (idx + 1) + ' / ' + fields.length }),
       h('button', { type: 'button', className: 'tbtn', text: '◐ 투명', title: '입력창을 투명하게 해서 뒤의 문서를 봅니다 (누를 때마다 단계 변경)',
-        onclick: function () { sheetAlpha = sheetAlpha === 1 ? 0.55 : sheetAlpha > 0.4 ? 0.25 : 1; applyAlpha(); } })),
+        onclick: function () { sheetAlpha = sheetAlpha === 1 ? 0.7 : sheetAlpha > 0.5 ? 0.45 : 1; applyAlpha(); } })),
     body,
     f.type === 'multiline' ? h('div', { className: 'muted', text: '줄바꿈은 Enter, 다음 항목은 Ctrl+Enter' }) : null,
     h('div', { className: 'nav' },
@@ -1769,7 +1773,7 @@ function edit(f) {
   var applyAlpha = function () {
     overlay.classList.toggle('ghost', sheetAlpha < 1);
     sheet.style.background = sheetAlpha < 1 ? 'rgba(255,255,255,' + sheetAlpha + ')' : '';
-    sheet.querySelectorAll('canvas.sig').forEach(function (c) { c.style.background = sheetAlpha < 1 ? 'rgba(255,255,255,' + Math.min(0.5, sheetAlpha) + ')' : ''; });
+    sheet.querySelectorAll('canvas.sig').forEach(function (c) { c.style.background = sheetAlpha < 1 ? 'rgba(255,255,255,' + Math.min(0.4, sheetAlpha) + ')' : ''; });
     sheet.querySelectorAll('input[type=text],input[type=date],textarea,select').forEach(function (c) { c.style.background = sheetAlpha < 1 ? 'rgba(255,255,255,0.85)' : ''; });
   };
   document.body.append(overlay);
