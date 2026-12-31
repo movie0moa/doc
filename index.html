@@ -65,9 +65,61 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbyfys3hexN2YyXOKEppDUJ9G7
   .list td .row{gap:5px} .list button{padding:5px 9px;font-size:13px}
   @media(max-width:760px){.list thead{display:none}.list,.list tbody,.list tr,.list td{display:block}.list td{border:0;padding:2px 0}.list tr{border-bottom:1px solid var(--line);padding:10px 0}}
   @media(max-width:860px){.editor{grid-template-columns:1fr}.side{position:static;max-height:none}}
+  .work{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:12px}
+  .work.full{position:fixed;inset:0;z-index:15;margin:0;border-radius:0;display:flex;flex-direction:column;background:var(--bg)}
+  .workbar{margin-bottom:6px}
+  .panes{display:grid;grid-template-columns:minmax(0,1fr) 480px;gap:8px;height:calc(100vh - 150px);min-height:480px}
+  .work.full .panes{flex:1;height:auto;min-height:0}
+  .pane{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff;min-height:0}
+  .pane.left{background:#e9edf3;padding:8px}
+  .pane.left .pages{overflow:visible}
+  .paneTop{position:sticky;top:0;z-index:4;background:#fff;padding:6px 6px 0;border-bottom:1px solid var(--line)}
+  .paneTop .row{margin-bottom:6px;gap:6px}
+  .paneTop button{padding:5px 9px;font-size:13px}
+  .paneTop input[type=text]{width:150px;padding:5px 8px;font-size:13px}
+  .stat{font-size:12px;margin-bottom:4px}
+  .paneMid{padding:4px 8px;border-bottom:1px solid var(--line);background:#fafbfd}
+  .paneMid details{margin:4px 0}.paneMid summary{cursor:pointer;font-size:13px;color:var(--accent)}
+  .paneMid button{padding:5px 9px;font-size:13px}
+  .item{display:grid;grid-template-columns:20px 52px 88px minmax(0,1fr) 34px 26px;gap:4px;align-items:center;padding:3px 6px;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0}
+  .item input[type=text],.item select{width:100%;min-width:0;padding:4px 6px;font-size:13px}
+  .item input[type=checkbox]{width:16px;height:16px;margin:0}
+  .item .del{padding:1px 6px;font-size:14px;line-height:1.2}
+  .item.sel{background:#fff6dc}
+  .item>div{grid-column:1/-1}
+  .item textarea{font-size:13px}
+  .listhead{display:grid;grid-template-columns:20px 52px 88px minmax(0,1fr) 34px 26px;gap:4px;font-size:12px;color:var(--muted);padding:2px 6px}.listhead span{white-space:nowrap;overflow:hidden}
+  .sheet.wide{max-width:760px}
+  @media(max-width:900px){.panes{grid-template-columns:1fr;height:auto}.pane{max-height:75vh}.work.full .pane{max-height:none}}
 </style><main id="app"></main></template>
 <template id="page-Fill"><style>
   .bar{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--line);padding:8px 12px;z-index:10}
+  .pbar{height:4px;background:var(--line);margin:6px -12px -8px}.pbar i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+  .seg button{padding:6px 12px}.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .bbar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:12}
+  .bbar button{flex:1;min-height:46px;font-weight:600}
+  main.fm{padding-bottom:96px}
+  #toast{bottom:84px}
+  .flist .fc{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:0 0 8px;padding:10px 12px;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;background:#fff;min-height:60px}
+  .fc.req{border-left-color:#d9730d}.fc.done{border-left-color:var(--ok)}
+  .fc .no{flex:none;min-width:34px;height:34px;border-radius:17px;background:#eef2f9;display:flex;align-items:center;justify-content:center;font-weight:700;padding:0 6px}
+  .fc .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+  .fc .val{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fc .val.empty{color:var(--muted)}
+  .fc .val img{max-height:40px;max-width:100%;display:block}
+  .fc .st{flex:none;font-size:22px;color:var(--muted)}.fc.done .st{color:var(--ok)}
+  .flhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}.flhead label{white-space:nowrap;flex:none}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.chip{flex:1 1 40%;min-height:52px;font-size:17px}.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .sheet input[type=checkbox]{width:24px;height:24px}
+  .sheet .nav{display:flex;gap:8px;margin:12px 0 8px}.sheet .nav .primary{flex:1}
+  .sheet .sub{display:flex;gap:8px}.sheet .sub button{flex:1}
+  .sheet h2 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
+  @media (max-width:700px){
+    main{padding:10px}
+    #app input,#app select,#app textarea{font-size:16px;padding:12px}
+    .sheet{max-width:none;border-radius:16px 16px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+    .sheet button{min-height:48px}
+    .bar .grow{min-width:0}
+  }
 </style><div id="app"></div></template>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -128,14 +180,14 @@ function openPdf(b64) {
   }).promise;
 }
 /** 모든 페이지를 그리고, 페이지 요소 배열을 돌려줍니다. */
-async function renderPages(pdf, container, zoom) {
+async function renderPages(pdf, container, zoom, cap) {
   container.textContent = '';
   var els = [];
   var avail = Math.max(280, container.clientWidth - 4);
   for (var i = 1; i <= pdf.numPages; i++) {
     var page = await pdf.getPage(i);
     var base = page.getViewport({ scale: 1 });
-    var scale = Math.min(avail, 850) / base.width * (zoom || 1);
+    var scale = Math.min(avail, cap || 850) / base.width * (zoom || 1);
     var vp = page.getViewport({ scale: scale });
     var ratio = Math.min(window.devicePixelRatio || 1, 2);
     var canvas = h('canvas', { width: Math.round(vp.width * ratio), height: Math.round(vp.height * ratio) });
@@ -159,7 +211,7 @@ var app = $('#app');
 var listView = { q: '', state: '' };
 var TYPE_NAMES = { text: '일반', multiline: '여러 줄', number: '숫자', date: '날짜', check: '체크', sign: '서명', select: '드롭박스', hand: '손글씨' };
 
-function screen() { app.textContent = ''; app.append.apply(app, [].slice.call(arguments).flat().filter(Boolean)); window.scrollTo(0, 0); }
+function screen() { app.style.maxWidth = ''; app.textContent = ''; app.append.apply(app, [].slice.call(arguments).flat().filter(Boolean)); window.scrollTo(0, 0); }
 function admin(name) {
   return call.apply(null, [name, KEY].concat([].slice.call(arguments, 1)));
 }
@@ -486,7 +538,7 @@ async function editor(id, copying) {
   var form = { id: '', title: '', description: '', fields: [], mode: 'open', allowResubmit: false,
     hideMarkers: true, deadline: '', status: 'open' };
   var roster = [], locked = false, pdf = null, pdfB64 = '', newPdf = false, sel = null, adding = false, pageEls = [];
-  var selSet = [], hist = [], redo = [], pend = null, lastNudge = 0;
+  var selSet = [], hist = [], redo = [], pend = null, lastNudge = 0, zoom = 1, full = false;
   if (id) {
     busy(true);
     try {
@@ -588,6 +640,155 @@ async function editor(id, copying) {
     drawFields();
   }
 
+  // ── 확대·축소, 전체 화면 ──
+  var zoomLabel = h('span', { className: 'muted', text: '100%' });
+  var fullBtn = h('button', { text: '⛶ 전체 화면', title: '편집 화면을 화면 가득 키웁니다 (Esc로 닫기)', onclick: function () { toggleFull(); } });
+  function setZoom(z) {
+    zoom = clamp(Math.round(z * 100) / 100, 0.5, 3);
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    if (pdf) show();
+  }
+  function toggleFull() {
+    full = !full;
+    work.classList.toggle('full', full);
+    fullBtn.textContent = full ? '⛶ 전체 화면 닫기' : '⛶ 전체 화면';
+    if (pdf) show();
+  }
+
+  // ── 목록 필터 ──
+  var q = h('input', { type: 'text', placeholder: '번호·이름 검색', oninput: function () { applyFilter(); } });
+  var onlyBlank = h('input', { type: 'checkbox', onchange: function () { applyFilter(); } });
+  var onlySel = h('input', { type: 'checkbox', onchange: function () { applyFilter(); } });
+  var stat = h('div', { className: 'muted stat' });
+  function updateStat(shown) {
+    var blank = form.fields.filter(function (f) { return !f.label; }).length;
+    if (shown === undefined) shown = form.fields.filter(function (f) { return f.item && f.item.style.display !== 'none'; }).length;
+    stat.textContent = '표시 ' + shown + ' / 전체 ' + form.fields.length + ' · 이름 없음 ' + blank;
+  }
+  function applyFilter() {
+    var t = q.value.trim().toLowerCase(), shown = 0;
+    form.fields.forEach(function (f) {
+      var ok = (!t || (f.no + ' ' + f.label).toLowerCase().indexOf(t) >= 0) && (!onlyBlank.checked || !f.label) &&
+        (!onlySel.checked || selSet.indexOf(f) >= 0);
+      if (f.item) f.item.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    updateStat(shown);
+  }
+  /** 이름 칸에서 Enter·위·아래 화살표로 다음·이전 항목의 이름 칸으로 이동합니다. */
+  function focusLabel(f, d) {
+    var vis = form.fields.filter(function (x) { return x.item && x.item.style.display !== 'none'; });
+    var t = vis[vis.indexOf(f) + d];
+    if (t && t.labelInput) { t.labelInput.focus(); t.labelInput.select(); t.item.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  // ── 항목 이름 일괄 입력 ──
+  /** 붙여넣은 글에서 (항목, 새 이름) 쌍을 만듭니다. 번호+이름 형식이면 번호로, 이름만 있으면 순서대로 넣습니다. */
+  function parseNames(text, list) {
+    var noSet = {};
+    list.forEach(function (f) { noSet[f.no] = true; });
+    var unq = function (v) { return v.trim().replace(/^"(.*)"$/, '$1').trim().slice(0, 60); };
+    var rows = text.split(/\r?\n/).filter(function (l) { return l.trim() !== ''; }).map(function (l) {
+      var key = null, name = l, i = l.indexOf('\t');
+      if (i < 0) i = l.indexOf(',');
+      if (i > 0 && noSet[l.slice(0, i).trim()]) {
+        key = l.slice(0, i).trim();
+        name = l.slice(i + 1);
+        if (l.indexOf('\t') >= 0) name = name.split('\t')[0];
+      }
+      return { key: key, name: unq(name), raw: unq(l) };
+    });
+    var keyed = rows.filter(function (r) { return r.key !== null; }).length;
+    var pairs = [], extra = 0, mode;
+    if (keyed && keyed * 2 >= rows.length) {
+      mode = '번호 + 이름';
+      var by = {}, used = {};
+      rows.forEach(function (r) { if (r.key !== null) (by[r.key] = by[r.key] || []).push(r.name); else extra++; });
+      list.forEach(function (f) {
+        var a = by[f.no];
+        if (!a) return;
+        var n = used[f.no] = (used[f.no] || 0) + 1;
+        var name = a.length === 1 ? a[0] : a[n - 1];
+        if (name !== undefined && name !== f.label) pairs.push([f, name]);
+      });
+    } else {
+      mode = '이름만 (위에서부터 순서대로)';
+      rows.forEach(function (r, i) {
+        var f = list[i];
+        if (!f) { extra++; return; }
+        if (r.raw !== f.label) pairs.push([f, r.raw]);
+      });
+    }
+    return { pairs: pairs, extra: extra, mode: mode, lines: rows.length };
+  }
+  function openNames() {
+    var byOrder = function (a, b) { return form.fields.indexOf(a) - form.fields.indexOf(b); };
+    var scopeSel = h('select', {}, h('option', { value: 'all', text: '전체 항목 (' + form.fields.length + '개)' }),
+      h('option', { value: 'sel', text: '선택한 항목만 (' + selSet.length + '개)', disabled: !selSet.length }));
+    if (selSet.length) scopeSel.value = 'sel';
+    var targets = function () { return scopeSel.value === 'sel' ? selSet.slice().sort(byOrder) : form.fields.slice(); };
+    var ta = h('textarea', { rows: 12, spellcheck: false, wrap: 'off' });
+    ta.style.cssText = 'width:100%;font-family:ui-monospace,Consolas,monospace;font-size:13px;white-space:pre;overflow:auto';
+    var prev = h('div', { className: 'muted' });
+    var upd = function () {
+      var r = parseNames(ta.value, targets());
+      prev.textContent = '읽은 줄 ' + r.lines + '개 · 방식: ' + r.mode + ' · 바뀔 항목 ' + r.pairs.length + '개' +
+        (r.extra ? ' · 대상이 없어 무시되는 줄 ' + r.extra + '개' : '');
+      okBtn.disabled = !r.pairs.length;
+    };
+    var refill = function () {
+      ta.value = targets().map(function (f) { return f.no + '\t' + (f.label || ''); }).join('\n'); upd();
+    };
+    var close = function () { overlay.remove(); };
+    var okBtn = h('button', { className: 'primary', text: '적용', onclick: function () {
+      var r = parseNames(ta.value, targets());
+      if (!r.pairs.length) return;
+      pushRaw(snap());
+      r.pairs.forEach(function (p) { p[0].label = p[1]; });
+      close(); drawFields();
+      toast(r.pairs.length + '개 항목의 이름을 바꿨습니다. Ctrl+Z로 되돌릴 수 있습니다.');
+    } });
+    var fileIn = h('input', { type: 'file', accept: '.csv,.tsv,.txt,text/plain,text/csv', onchange: async function () {
+      var f = fileIn.files[0];
+      if (!f) return;
+      try {
+        var buf = await f.arrayBuffer(), t = new TextDecoder('utf-8').decode(buf);
+        if (t.indexOf('\ufffd') >= 0) { try { t = new TextDecoder('euc-kr').decode(buf); } catch (e) {} }
+        ta.value = t.replace(/^\ufeff/, ''); upd();
+      } catch (e) { fail(e); }
+      fileIn.value = '';
+    } });
+    fileIn.style.display = 'none';
+    var rule = h('input', { type: 'text', placeholder: '예: 평가 {번호}번  ({번호}·{순번} 사용)' });
+    rule.style.maxWidth = '280px';
+    scopeSel.onchange = refill; ta.oninput = upd;
+    var sheet = h('div', { className: 'sheet wide' },
+      h('h2', { text: '항목 이름 일괄 입력' }),
+      h('ul', { className: 'muted' },
+        h('li', { text: '엑셀·메모장에서 이름 목록을 복사해 아래에 붙여넣으세요.' }),
+        h('li', { text: '이름만 한 줄씩 붙여넣으면 위에서부터 순서대로 들어갑니다.' }),
+        h('li', { text: '번호 + 탭(또는 쉼표) + 이름 형식이면 같은 번호의 항목에 들어갑니다. 지금 이름이 미리 채워져 있으니 고쳐서 적용해도 됩니다.' })),
+      h('div', { className: 'row' }, h('label', { className: 'inline', text: '대상' }), scopeSel,
+        h('button', { type: 'button', text: '파일에서 불러오기', onclick: function () { fileIn.click(); } }), fileIn,
+        h('button', { type: 'button', text: '목록 복사', onclick: function () { copy(ta.value); } }),
+        h('button', { type: 'button', text: '현재 이름으로 되돌려 채우기', onclick: refill })),
+      ta, prev,
+      h('div', { className: 'row', style: 'margin-top:8px' }, rule,
+        h('button', { type: 'button', text: '규칙으로 채우기', onclick: function () {
+          var list = targets();
+          ta.value = list.map(function (f, i) {
+            return f.no + '\t' + rule.value.replace(/\{번호\}/g, f.no).replace(/\{순번\}/g, i + 1);
+          }).join('\n');
+          upd();
+        } })),
+      h('div', { className: 'muted', text: '엑셀 파일(.xlsx)은 "CSV(쉼표로 분리)"로 저장하거나 셀을 복사해 붙여넣으세요.' }),
+      h('p', { className: 'row' }, okBtn, h('button', { type: 'button', text: '취소', onclick: close })));
+    var overlay = h('div', { className: 'overlay' }, sheet);
+    document.body.append(overlay);
+    refill(); ta.focus();
+  }
+  var namesBtn = h('button', { className: 'primary', text: '항목 이름 일괄 입력', onclick: openNames });
+
   function strip(f) { var o = {}; Object.keys(f).forEach(function (k) { if (k !== 'el' && k !== 'item' && k !== 'chk') o[k] = f[k]; }); return o; }
   function snap() { return JSON.stringify(form.fields.map(strip)); }
   function syncHist() { undoBtn.disabled = !hist.length; redoBtn.disabled = !redo.length; }
@@ -608,6 +809,7 @@ async function editor(id, copying) {
       if (x.chk) x.chk.checked = on;
     });
     selInfo.textContent = selSet.length ? selSet.length + '개 선택' : '';
+    if (typeof onlySel !== 'undefined' && onlySel.checked) applyFilter();
   }
   function select(f, additive) {
     if (!f) selSet = [];
@@ -686,7 +888,7 @@ async function editor(id, copying) {
     else if (mod && k === 'y') { e.preventDefault(); redoIt(); }
     else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
     else if (k === 'delete' || k === 'backspace') { if (selSet.length) { e.preventDefault(); delSelected(); } }
-    else if (k === 'escape') { adding = false; addBtn.className = ''; select(null); }
+    else if (k === 'escape') { if (full && !selSet.length) toggleFull(); adding = false; addBtn.className = ''; select(null); }
     else if (/^arrow(left|right|up|down)$/.test(k) && selSet.length) {
       e.preventDefault();
       var step = e.shiftKey ? 0.01 : 0.002;
@@ -700,7 +902,10 @@ async function editor(id, copying) {
     if (!form.fields.length) fieldList.append(h('p', { className: 'muted', text: '인식된 항목이 없습니다. 직접 추가해 주세요.' }));
     form.fields.forEach(function (f) {
       var tag = h('span');
-      var setTag = function () { tag.textContent = f.no + ' ' + TYPE_NAMES[f.type]; };
+      var setTag = function () {
+        tag.textContent = f.no + ' ' + (f.label || TYPE_NAMES[f.type]);
+        if (f.el) f.el.title = f.no + '번 · ' + TYPE_NAMES[f.type] + (f.label ? ' · ' + f.label : '');
+      };
       setTag();
       var handle = h('div', { className: 'handle' });
       f.el = h('div', { className: 'box' }, tag, handle);
@@ -729,7 +934,7 @@ async function editor(id, copying) {
         var up = function () { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
       });
-      var no = h('input', { type: 'text', value: f.no, size: 3, maxLength: 6, title: '번호',
+      var no = h('input', { type: 'text', value: f.no, maxLength: 6, title: '번호',
         oninput: function () { f.no = no.value; setTag(); } });
       var type = h('select', { disabled: locked, onchange: function () {
         f.type = type.value; setTag(); syncOpts();
@@ -744,27 +949,34 @@ async function editor(id, copying) {
       var optBox = h('div', {}, h('div', { className: 'muted', text: '선택지 (한 줄에 하나씩)' }), opts);
       var syncOpts = function () { optBox.style.display = f.type === 'select' ? '' : 'none'; };
       syncOpts();
-      var label = h('input', { type: 'text', value: f.label, placeholder: '항목 이름 (예: 성명)',
-        oninput: function () { f.label = label.value; } });
-      label.style.width = '100%';
-      var req = h('input', { type: 'checkbox', checked: f.required,
+      var label = h('input', { type: 'text', value: f.label, placeholder: '항목 이름', maxLength: 60,
+        oninput: function () { f.label = label.value; setTag(); updateStat(); },
+        onkeydown: function (e) {
+          if (e.isComposing) return;
+          var d = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+          if (d) { e.preventDefault(); focusLabel(f, d); }
+        } });
+      f.labelInput = label;
+      var req = h('input', { type: 'checkbox', checked: f.required, title: '필수',
         onchange: function () { f.required = req.checked; } });
       f.chk = h('input', { type: 'checkbox', title: '여러 개 선택', onchange: function () { select(f, true); } });
       track(no); track(type); track(label); track(opts); track(req);
       f.item = h('div', { className: 'item', onclick: function (e) { if (e.target !== f.chk) select(f, e.ctrlKey || e.metaKey || e.shiftKey); } },
-        h('div', { className: 'row' }, f.chk, no, type, h('label', { className: 'inline' }, req, '필수'),
-          h('button', { className: 'danger', text: '삭제', disabled: locked, onclick: function (e) {
-            e.stopPropagation(); pushRaw(snap()); form.fields.splice(form.fields.indexOf(f), 1); drawFields();
-          } })), label, optBox);
-      f.item.addEventListener('focusin', function (e) { if (e.target !== f.chk && selSet.indexOf(f) < 0) select(f); f.el.scrollIntoView({ block: 'nearest' }); });
+        f.chk, no, type, label, req,
+        h('button', { className: 'danger del', text: '×', title: '이 항목 삭제', disabled: locked, onclick: function (e) {
+          e.stopPropagation(); pushRaw(snap()); form.fields.splice(form.fields.indexOf(f), 1); drawFields();
+        } }),
+        optBox);
+      f.item.addEventListener('focusin', function (e) { if (e.target !== f.chk && selSet.indexOf(f) < 0) select(f); f.el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
       fieldList.append(f.item);
     });
     selSet = selSet.filter(function (x) { return form.fields.indexOf(x) >= 0; });
-    sel = selSet[selSet.length - 1] || null; refreshSel();
+    sel = selSet[selSet.length - 1] || null; refreshSel(); applyFilter();
   }
 
   async function show() {
-    pageEls = await renderPages(pdf, pagesBox);
+    pageEls = await renderPages(pdf, pagesBox, zoom, 1400);
+    if (zoom > 1) pageEls.forEach(function (p) { p.style.margin = '0 0 12px'; });
     pageEls.forEach(function (el, i) {
       el.addEventListener('pointerdown', function (e) {
         if (!(adding && !locked)) return startMarquee(el, i, e);
@@ -802,6 +1014,7 @@ async function editor(id, copying) {
         if (!title.value) title.value = f.name.replace(/\.pdf$/i, '');
         form.fields = await detect(pdf, pattern.value); sel = null; selSet = []; hist = []; redo = []; syncHist();
         await show(); busy(false);
+        try { work.scrollIntoView({ block: 'start' }); } catch (e2) {}
         toast(form.fields.length ? form.fields.length + '개의 번호를 찾았습니다. 종류를 지정하세요.' : '번호를 찾지 못했습니다. 항목을 직접 추가하세요.');
       } catch (e) { file.value = ''; fail('PDF를 열 수 없습니다. 암호가 걸린 파일인지 확인하세요. ' + e.message); }
     };
@@ -830,6 +1043,31 @@ async function editor(id, copying) {
     } catch (e) { fail(e); }
   }
 
+  var redetectBtn = h('button', { text: '번호 다시 찾기', disabled: locked, onclick: redetect });
+  var detailsOf = function (title, open) { var d = h('details', {}, h('summary', { text: title })); d.open = !!open; return d; };
+  var dFind = detailsOf('번호 인식 방식 / 다시 찾기'); dFind.append(h('div', { className: 'row' }, pattern, redetectBtn));
+  var dBulk = detailsOf('선택 항목 일괄 편집 (크기·정렬·종류·필수)');
+  dBulk.append(h('div', { className: 'row' }, groupBtns), h('div', { className: 'row' }, bulkType, bulkApplyBtn, bulkReq), bulkOptBox);
+  var dHelp = detailsOf('사용법');
+  dHelp.append(h('div', { className: 'muted', text: 'Shift·Ctrl+클릭, 또는 PDF 빈 곳을 끌어 여러 개 선택 · 선택 후 끌면 함께 이동, 오른쪽 아래 모서리를 끌면 함께 크기 조절 · 화살표 이동(Shift 크게, Alt 크기) · Delete 삭제 · Ctrl+Z 되돌리기 · 이름 칸에서 Enter/↑/↓로 다음 칸 이동' }));
+  var rightPane = h('div', { className: 'pane right' },
+    h('div', { className: 'paneMid' }, dFind, dBulk, dHelp),
+    h('div', { className: 'paneTop' },
+      h('div', { className: 'row' }, undoBtn, redoBtn, allBtn, delBtn, selInfo),
+      h('div', { className: 'row' }, namesBtn, addBtn),
+      h('div', { className: 'row' }, q, h('label', { className: 'inline' }, onlyBlank, '이름 없는 것'), h('label', { className: 'inline' }, onlySel, '선택한 것')),
+      stat,
+      h('div', { className: 'listhead' }, h('span'), h('span', { text: '번호' }), h('span', { text: '종류' }), h('span', { text: '항목 이름' }), h('span', { text: '필수' }), h('span'))),
+    fieldList);
+  var work = h('div', { className: 'work' },
+    h('div', { className: 'workbar row' },
+      h('button', { text: '－', title: '축소', onclick: function () { setZoom(zoom - 0.25); } }), zoomLabel,
+      h('button', { text: '＋', title: '확대', onclick: function () { setZoom(zoom + 0.25); } }),
+      h('button', { text: '폭 맞춤', onclick: function () { setZoom(1); } }),
+      h('span', { className: 'grow' }), fullBtn,
+      h('button', { className: 'primary', text: '저장하고 배포', onclick: save })),
+    h('div', { className: 'panes' }, h('div', { className: 'pane left' }, pagesBox), rightPane));
+
   screen(
     h('div', { className: 'row' }, h('h1', { className: 'grow', text: id ? '문서 수정' : '새 문서' }),
       h('button', { text: '목록', onclick: list }), h('button', { className: 'primary', text: '저장하고 배포', onclick: save })),
@@ -840,19 +1078,8 @@ async function editor(id, copying) {
     h('div', { className: 'card' }, h('h2', { text: '배포 방식' }), mode, rosterArea,
       h('label', { text: '제출 기한 (선택)' }), deadline,
       h('p', {}, h('label', { className: 'inline' }, hide, '완성 PDF에서 자동 인식한 번호 가리기'))),
-    h('div', { className: 'editor' },
-      h('div', { className: 'card' }, pagesBox),
-      h('div', { className: 'card side' }, h('h2', { text: '입력 항목' }),
-        h('div', { className: 'muted', text: '파란 상자를 끌어 옮기고, 오른쪽 아래 모서리로 크기를 조절하세요.' }),
-        h('p', {}, pattern),
-        h('p', { className: 'row' }, h('button', { text: '번호 다시 찾기', disabled: locked, onclick: redetect }), addBtn),
-        h('div', { className: 'toolbar' },
-          h('div', { className: 'row' }, undoBtn, redoBtn, allBtn, delBtn, selInfo),
-          h('div', { className: 'row' }, groupBtns),
-          h('div', { className: 'row' }, bulkType, bulkApplyBtn, bulkReq),
-          bulkOptBox,
-          h('div', { className: 'muted', text: 'Shift·Ctrl+클릭, 또는 PDF 빈 곳을 끌어 여러 개 선택 · 선택 후 끌면 함께 이동, 오른쪽 아래 모서리를 끌면 함께 크기 조절 · 화살표 이동(Shift 크게, Alt 크기) · Delete 삭제 · Ctrl+Z 되돌리기' })),
-        fieldList)));
+    work);
+  app.style.maxWidth = '1700px';
 
   if (pdfB64) {
     try { pdf = await openPdf(pdfB64); await show(); busy(false); } catch (e) { fail(e); }
@@ -1049,6 +1276,9 @@ if (KEY) start(); else login();
 
 var app = $('#app');
 var who = {}, fields = [], values = {}, hideMarkers = false, pdf, zoom = 1, pageEls = [], sending = false;
+var mode = 'doc', drawn = false, hideDone = false, aspects = [], pagesBox, listBox, modeBtns = {}, zoomBox;
+var TYPE_KO = { text: '일반', multiline: '여러 줄', number: '숫자', date: '날짜', check: '체크', sign: '서명', select: '선택', hand: '손글씨' };
+function narrow() { return window.matchMedia && window.matchMedia('(max-width: 700px)').matches; }
 var nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
 function message(title, text) {
@@ -1088,19 +1318,50 @@ async function open() {
     var d = await call('fillOpen', BOOT.formId, who);
     who.rev = d.rev; fields = d.fields; hideMarkers = d.hideMarkers;
     pdf = await openPdf(d.pdfBase64);
-    var pagesBox = h('div', { className: 'pages', id: 'pages' });
+    aspects = [];
+    for (var i = 1; i <= pdf.numPages; i++) { var vp = (await pdf.getPage(i)).getViewport({ scale: 1 }); aspects.push(vp.height / vp.width); }
+    pagesBox = h('div', { className: 'pages', id: 'pages' });
+    listBox = h('div', { className: 'flist', id: 'flist' });
+    mode = narrow() ? 'list' : 'doc'; drawn = false; hideDone = false;
+    modeBtns.list = h('button', { type: 'button', text: '목록 입력', onclick: function () { setMode('list'); } });
+    modeBtns.doc = h('button', { type: 'button', text: '문서 보기', onclick: function () { setMode('doc'); } });
+    zoomBox = h('span', { className: 'row' },
+      h('button', { text: '－', title: '축소', onclick: function () { setZoom(-0.25); } }),
+      h('button', { text: '＋', title: '확대', onclick: function () { setZoom(0.25); } }));
     app.textContent = '';
     app.append(
-      h('div', { className: 'bar row' },
-        h('div', { className: 'grow' }, h('b', { text: d.name }), h('div', { className: 'muted', id: 'progress' })),
-        h('button', { text: '－', title: '축소', onclick: function () { setZoom(-0.25); } }),
-        h('button', { text: '＋', title: '확대', onclick: function () { setZoom(0.25); } }),
+      h('div', { className: 'bar' },
+        h('div', { className: 'row' },
+          h('div', { className: 'grow' }, h('b', { text: d.name }), h('div', { className: 'muted', id: 'progress' })),
+          h('span', { className: 'row seg' }, modeBtns.list, modeBtns.doc), zoomBox),
+        h('div', { className: 'pbar' }, h('i', { id: 'pfill' }))),
+      h('main', { className: 'fm' }, d.resubmit ? h('div', { className: 'card muted', text: '이미 제출한 문서입니다. 다시 제출하면 이전 내용을 덮어씁니다. 모든 항목을 다시 작성하세요.' }) : null, listBox, pagesBox),
+      h('div', { className: 'bbar' },
         h('button', { text: '다음 항목', onclick: nextEmpty }),
-        h('button', { className: 'primary', text: '저장하고 제출', onclick: submit })),
-      h('main', {}, d.resubmit ? h('div', { className: 'card muted', text: '이미 제출한 문서입니다. 다시 제출하면 이전 내용을 덮어씁니다. 모든 항목을 다시 작성하세요.' }) : null, pagesBox));
-    await draw();
+        h('button', { className: 'primary', text: '저장하고 제출', onclick: submit })));
+    buildList();
+    applyMode();
+    if (mode === 'doc') await draw();
+    progress();
     busy(false);
   } catch (e) { fail(e); }
+}
+
+function applyMode() {
+  pagesBox.style.display = mode === 'doc' ? '' : 'none';
+  listBox.style.display = mode === 'list' ? '' : 'none';
+  zoomBox.style.display = mode === 'doc' ? '' : 'none';
+  modeBtns.list.className = mode === 'list' ? 'on' : '';
+  modeBtns.doc.className = mode === 'doc' ? 'on' : '';
+}
+
+async function setMode(m) {
+  if (m === mode) return;
+  mode = m; applyMode(); window.scrollTo(0, 0);
+  if (m === 'doc' && !drawn) {
+    busy(true);
+    try { await draw(); busy(false); } catch (e) { fail(e); }
+  }
 }
 
 function setZoom(delta) {
@@ -1110,7 +1371,8 @@ function setZoom(delta) {
 }
 
 async function draw() {
-  pageEls = await renderPages(pdf, $('#pages'), zoom);
+  pageEls = await renderPages(pdf, pagesBox, zoom);
+  drawn = true;
   // 확대했을 때 왼쪽이 잘리지 않게 합니다.
   if (zoom > 1) pageEls.forEach(function (p) { p.style.margin = '0 0 12px'; });
   fields.forEach(function (f) {
@@ -1134,6 +1396,8 @@ async function draw() {
 }
 
 function paint(f) {
+  paintCard(f);
+  if (!f.el) return;
   var v = values[f.id];
   f.el.className = 'box' + (v ? ' done' : f.required ? ' req' : '');
   f.el.textContent = '';
@@ -1141,16 +1405,57 @@ function paint(f) {
   else f.el.textContent = v ? (f.type === 'check' ? '✔' : v) : f.no + (f.label ? ' ' + f.label : '') + (f.required ? ' *' : '');
 }
 
+/** 목록 입력 화면: 항목마다 큰 카드 한 장. 휴대폰에서 누르기 쉽습니다. */
+function buildList() {
+  listBox.textContent = '';
+  var chk = h('input', { type: 'checkbox', onchange: function () { hideDone = chk.checked; applyFilter(); } });
+  listBox.append(h('div', { className: 'flhead' },
+    h('span', { className: 'muted', text: '항목을 눌러 입력하세요. 입력 후 "다음 ▶"으로 계속 넘어갑니다.' }),
+    h('label', { className: 'inline' }, chk, '미작성만')));
+  fields.forEach(function (f) {
+    f.card = h('button', { type: 'button', onclick: function () { edit(f); } });
+    listBox.append(f.card);
+    paintCard(f);
+  });
+}
+
+function applyFilter() {
+  fields.forEach(function (f) { f.card.style.display = (hideDone && values[f.id]) ? 'none' : ''; });
+}
+
+function paintCard(f) {
+  if (!f.card) return;
+  var v = values[f.id], val;
+  f.card.className = 'fc' + (v ? ' done' : f.required ? ' req' : '');
+  f.card.textContent = '';
+  if (v && (f.type === 'sign' || f.type === 'hand')) val = h('span', { className: 'val' }, h('img', { src: v, alt: '' }));
+  else if (v) val = h('span', { className: 'val', text: f.type === 'check' ? '✔ 확인함' : String(v).replace(/\s*\n\s*/g, ' ') });
+  else val = h('span', { className: 'val empty', text: TYPE_KO[f.type] + ' · 눌러서 입력' });
+  f.card.append(h('span', { className: 'no', text: f.no }),
+    h('span', { className: 'tx' }, h('b', { text: (f.label || TYPE_KO[f.type]) + (f.required ? ' *' : '') }), val),
+    h('span', { className: 'st', text: v ? '✔' : '›' }));
+}
+
+function reveal(f) {
+  var el = mode === 'list' ? f.card : f.el;
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
 function progress() {
   var req = fields.filter(function (f) { return f.required; });
-  $('#progress').textContent = '필수 ' + req.filter(function (f) { return values[f.id]; }).length + ' / ' + req.length + ' 작성';
+  var done = req.filter(function (f) { return values[f.id]; }).length;
+  var all = fields.filter(function (f) { return values[f.id]; }).length;
+  var el = $('#progress');
+  if (el) el.textContent = '필수 ' + done + ' / ' + req.length + ' 작성 · 전체 ' + all + ' / ' + fields.length;
+  var pf = $('#pfill');
+  if (pf) pf.style.width = (fields.length ? all / fields.length * 100 : 0) + '%';
 }
 
 function nextEmpty() {
   var f = fields.filter(function (x) { return x.required && !values[x.id]; })[0] ||
     fields.filter(function (x) { return !values[x.id]; })[0];
   if (!f) return toast('모두 작성했습니다. 저장하고 제출하세요.');
-  f.el.scrollIntoView({ block: 'center', inline: 'center' });
+  reveal(f);
   edit(f);
 }
 
@@ -1260,10 +1565,13 @@ function trimInk(canvas) {
 }
 
 function edit(f) {
-  var body, get, input;
+  var body, get, input, dir = 1;
+  var idx = fields.indexOf(f);
   if (f.type === 'sign' || f.type === 'hand') {
     var hand = f.type === 'hand';
-    var canvas = h('canvas', { className: 'sig', width: 1000, height: 400 });
+    var ratio = hand ? Math.min(0.9, Math.max(narrow() ? 0.6 : 0.4, f.h * (aspects[f.page] || 1.4) / f.w)) : 0.5;
+    var canvas = h('canvas', { className: 'sig', width: 1000, height: Math.round(1000 * ratio) });
+    canvas.style.height = 'auto';
     var g = canvas.getContext('2d'), drawing = false, dirty = false, cleared = false;
     g.lineWidth = hand ? 10 : 7; g.lineCap = 'round'; g.lineJoin = 'round';
     var pos = function (e) {
@@ -1313,43 +1621,59 @@ function edit(f) {
     body = h('label', { className: 'inline' }, input, f.label || '확인했습니다');
     get = function () { return input.checked; };
   } else if (f.type === 'select') {
-    input = h('select', {}, h('option', { value: '', text: '선택하세요' }),
-      (f.options || []).map(function (o) { return h('option', { value: o, text: o }); }));
-    input.style.width = '100%';
-    input.value = values[f.id] || '';
-    body = input;
-    get = function () { return input.value; };
+    if (narrow() && (f.options || []).length <= 8) {
+      // 휴대폰: 큰 버튼으로 고르면 바로 다음 항목으로 넘어갑니다.
+      var chosen = values[f.id] || '', chips = [];
+      var pick = function (o) { chosen = o; chips.forEach(function (c) { c.b.className = 'chip' + (c.o === o ? ' on' : ''); }); dir = 1; sheet.requestSubmit(); };
+      (f.options || []).forEach(function (o) { chips.push({ o: o, b: h('button', { type: 'button', className: 'chip' + (o === chosen ? ' on' : ''), text: o, onclick: function () { pick(o); } }) }); });
+      body = h('div', { className: 'chips' }, chips.map(function (c) { return c.b; }),
+        f.required ? null : h('button', { type: 'button', className: 'chip', text: '비우기', onclick: function () { pick(''); } }));
+      get = function () { return chosen; };
+    } else {
+      input = h('select', {}, h('option', { value: '', text: '선택하세요' }),
+        (f.options || []).map(function (o) { return h('option', { value: o, text: o }); }));
+      input.style.width = '100%';
+      input.value = values[f.id] || '';
+      body = input;
+      get = function () { return input.value; };
+    }
   } else {
     if (f.type === 'multiline') input = h('textarea', { rows: 5, maxLength: 1000 });
     else input = h('input', { type: f.type === 'date' ? 'date' : 'text', maxLength: f.type === 'number' ? 30 : 200 });
     if (f.type === 'number') input.setAttribute('inputmode', 'decimal');
+    input.setAttribute('enterkeyhint', idx < fields.length - 1 ? 'next' : 'done');
+    input.setAttribute('autocomplete', 'off');
     input.style.width = '100%';
     input.value = values[f.id] || '';
     body = input;
     get = function () { return input.value.trim(); };
   }
-  var advance = true;
-  var close = function () { overlay.remove(); };
+  var close = function () { overlay.remove(); if (vv) vv.removeEventListener('resize', fit); };
+  var vv = window.visualViewport;
+  var fit = function () { if (!vv) return; overlay.style.top = vv.offsetTop + 'px'; overlay.style.height = vv.height + 'px'; overlay.style.bottom = 'auto'; };
   var sheet = h('form', { className: 'sheet', onsubmit: function (e) {
     e.preventDefault();
     var v = get();
     if (f.type === 'number' && v && !/^-?\d+(\.\d+)?$/.test(v.replace(/,/g, ''))) return toast('숫자만 입력하세요.', true);
     values[f.id] = v; paint(f); progress(); close();
     // 엔터(또는 "다음")를 누르면 다음 항목 입력창을 바로 엽니다.
-    var next = fields[fields.indexOf(f) + 1];
-    if (advance && next) {
-      next.el.scrollIntoView({ block: 'center', inline: 'center' });
+    var next = fields[idx + dir];
+    if (dir !== 0 && next) {
+      reveal(next);
       edit(next);
-    } else if (advance) {
+    } else if (dir === 1) {
       toast('마지막 항목입니다. 내용을 확인하고 저장하고 제출하세요.');
     }
   } },
-    h('h2', { text: f.no + '. ' + (f.label || (f.type === 'sign' ? '서명' : f.type === 'hand' ? '손글씨' : '입력')) + (f.required ? ' (필수)' : '') }),
+    h('h2', { text: f.no + '. ' + (f.label || (f.type === 'sign' ? '서명' : f.type === 'hand' ? '손글씨' : '입력')) + (f.required ? ' (필수)' : '') },
+      h('small', { text: (idx + 1) + ' / ' + fields.length })),
     body,
     f.type === 'multiline' ? h('div', { className: 'muted', text: '줄바꿈은 Enter, 다음 항목은 Ctrl+Enter' }) : null,
-    h('p', { className: 'row' },
-      h('button', { className: 'primary', text: fields.indexOf(f) < fields.length - 1 ? '다음 ▶' : '확인' }),
-      h('button', { type: 'button', text: '확인(닫기)', onclick: function () { advance = false; sheet.requestSubmit(); } }),
+    h('div', { className: 'nav' },
+      h('button', { type: 'button', text: '◀ 이전', disabled: idx === 0, onclick: function () { dir = -1; sheet.requestSubmit(); } }),
+      h('button', { className: 'primary', text: idx < fields.length - 1 ? '다음 ▶' : '확인' })),
+    h('div', { className: 'sub' },
+      h('button', { type: 'button', text: '확인(닫기)', onclick: function () { dir = 0; sheet.requestSubmit(); } }),
       h('button', { type: 'button', text: '취소', onclick: close })));
   // 드롭박스는 Enter로 제출되지 않는 브라우저가 있어 직접 처리하고, 여러 줄은 Ctrl+Enter로 넘어갑니다.
   sheet.addEventListener('keydown', function (e) {
@@ -1360,6 +1684,7 @@ function edit(f) {
   });
   var overlay = h('div', { className: 'overlay' }, sheet);
   document.body.append(overlay);
+  if (vv) { vv.addEventListener('resize', fit); fit(); }
   if (input) input.focus();
 }
 
@@ -1368,7 +1693,7 @@ async function submit() {
   var miss = fields.filter(function (f) { return f.required && !values[f.id]; })[0];
   if (miss) {
     toast(miss.no + '번 항목을 작성해 주세요.', true);
-    miss.el.scrollIntoView({ block: 'center', inline: 'center' });
+    reveal(miss);
     return;
   }
   if (!confirm('작성한 내용을 제출할까요?')) return;
