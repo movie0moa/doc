@@ -175,7 +175,7 @@ function toast(msg, isErr) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { t.style.display = 'none'; }, isErr ? 6000 : 2500);
 }
-function busy(on) { $('#busy').style.display = on ? 'flex' : 'none'; }
+function busy(on, msg) { var b = $('#busy'); b.style.display = on ? 'flex' : 'none'; if (on) b.textContent = msg || '처리 중…'; }
 function fail(e) { busy(false); toast(String((e && e.message) || e).replace(/^Error:\s*/, ''), true); }
 function b64ToBytes(b64) {
   var s = atob(b64), a = new Uint8Array(s.length);
@@ -1146,12 +1146,12 @@ function loadImage(src) {
 
 /** 입력값을 상자 크기의 투명 PNG로 그립니다. 한글 글꼴을 PDF에 넣지 않아도 됩니다. */
 async function fieldImage(f, value, wPt, hPt) {
-  var s = 4;
+  var s = 3;
   var c = h('canvas', { width: Math.max(8, Math.round(wPt * s)), height: Math.max(8, Math.round(hPt * s)) });
   var g = c.getContext('2d');
   g.fillStyle = '#000';
   if (f.type === 'sign' || f.type === 'hand') {
-    var img = await loadImage(value);
+    var img = imgMemo[value] || (imgMemo[value] = await loadImage(value));
     var k = Math.min(c.width / img.width, c.height / img.height);
     g.drawImage(img, (c.width - img.width * k) / 2, (c.height - img.height * k) / 2, img.width * k, img.height * k);
   } else if (f.type === 'check') {
@@ -1183,24 +1183,52 @@ async function fieldImage(f, value, wPt, hPt) {
     var top = f.type === 'multiline' ? 0 : (c.height - size * 1.25) / 2;
     lines.forEach(function (l, i) { g.fillText(l, 4, top + size * 1.25 * (i + 0.5)); });
   }
-  return c.toDataURL('image/png');
+  var blob = await new Promise(function (res) { c.toBlob(res, 'image/png'); });
+  return new Uint8Array(await blob.arrayBuffer());
 }
+var imgMemo = {};
 
-async function buildPdf(data, pdfB64, subs, sigCache) {
+async function buildPdf(data, pdfB64, subs, sigCache, prog) {
+  prog = prog || function () {};
   var srcBytes = b64ToBytes(pdfB64);
   var view = await openPdf(pdfB64);
+  var vps = [];
+  for (var pi = 1; pi <= view.numPages; pi++) vps.push((await view.getPage(pi)).getViewport({ scale: 1 }));
+  // 서명·손글씨 이미지를 미리 묶음으로(동시에 3묶음씩) 받아 둡니다. 하나씩 받으면 서버 왕복 때문에 매우 느립니다.
+  var need = [];
+  subs.forEach(function (sb) {
+    data.config.fields.forEach(function (f) {
+      var v = sb.values[f.id];
+      if ((f.type === 'sign' || f.type === 'hand') && v && !sigCache[v] && need.indexOf(v) < 0) need.push(v);
+    });
+  });
+  if (need.length) {
+    var chunks = [], got = 0, qi = 0;
+    for (var ci = 0; ci < need.length; ci += 20) chunks.push(need.slice(ci, ci + 20));
+    var worker = async function () {
+      while (qi < chunks.length) {
+        var ch = chunks[qi++];
+        var r = await admin('adminGetSignatures', data.config.id, ch);
+        Object.keys(r || {}).forEach(function (k) { sigCache[k] = r[k]; });
+        got += ch.length; prog('서명·손글씨 불러오는 중 ' + got + ' / ' + need.length);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  }
   var out = await PDFLib.PDFDocument.create();
   for (var n = 0; n < subs.length; n++) {
+    prog('PDF 만드는 중 ' + (n + 1) + ' / ' + subs.length);
+    await new Promise(function (r) { setTimeout(r, 0); });
     var doc = await PDFLib.PDFDocument.load(srcBytes);
     // 원본에 PDF 입력 칸이 있으면 먼저 평면화해야 복사 후에도 모양이 유지됩니다.
     try { doc.getForm().flatten(); } catch (e) {}
+    var emb = {};
     var pages = doc.getPages();
     for (var i = 0; i < data.config.fields.length; i++) {
       var f = data.config.fields[i];
       var page = pages[f.page];
       if (!page) continue;
-      var vpPage = await view.getPage(f.page + 1);
-      var vp = vpPage.getViewport({ scale: 1 });
+      var vp = vps[f.page];
       var angle = PDFLib.degrees(page.getRotation().angle);
       if (data.config.hideMarkers && f.marker) {
         var m = f.marker;
@@ -1215,7 +1243,8 @@ async function buildPdf(data, pdfB64, subs, sigCache) {
         v = sigCache[v];
       }
       var wPt = f.w * vp.width, hPt = f.h * vp.height;
-      var png = await doc.embedPng(await fieldImage(f, v, wPt, hPt));
+      var ekey = [f.type, v, Math.round(wPt), Math.round(hPt)].join('|');
+      var png = emb[ekey] || (emb[ekey] = await doc.embedPng(await fieldImage(f, v, wPt, hPt)));
       var p = vp.convertToPdfPoint(f.x * vp.width, (f.y + f.h) * vp.height);
       page.drawImage(png, { x: p[0], y: p[1], width: wPt, height: hPt, rotate: angle });
     }
@@ -1223,6 +1252,8 @@ async function buildPdf(data, pdfB64, subs, sigCache) {
     var copied = await out.copyPages(doc, doc.getPageIndices());
     copied.forEach(function (pg) { out.addPage(pg); });
   }
+  imgMemo = {};
+  prog('저장하는 중…');
   return out.save();
 }
 
@@ -1238,12 +1269,12 @@ async function status(id) {
   var d;
   try { d = await admin('adminGetStatus', id); } catch (e) { return fail(e); }
   busy(false);
-  var pdfB64 = null, sigs = {};
+  var pdfB64 = null, sigs = {}, prog = function (m) { busy(true, m); };
   async function make(subs, name) {
     busy(true);
     try {
       if (!pdfB64) pdfB64 = await admin('adminGetPdf', id);
-      download(await buildPdf(d, pdfB64, subs, sigs), name);
+      download(await buildPdf(d, pdfB64, subs, sigs, prog), name);
       busy(false);
     } catch (e) { fail(e); }
   }
@@ -1252,7 +1283,7 @@ async function status(id) {
     busy(true);
     try {
       if (!pdfB64) pdfB64 = await admin('adminGetPdf', id);
-      var bytes = await buildPdf(d, pdfB64, subs, sigs);
+      var bytes = await buildPdf(d, pdfB64, subs, sigs, prog);
       var doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes).slice(), isEvalSupported: false,
         cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/', cMapPacked: true }).promise;
       var box = h('div', { className: 'pvbody' }), z = 1, label = h('span', { className: 'muted', text: '100%' });
@@ -1288,10 +1319,10 @@ async function status(id) {
         var s = d.submissions[i];
         $('#busy').textContent = '저장 중… ' + (i + 1) + ' / ' + d.submissions.length;
         var name = [s.name, s.code, (s.pid || s.sid).slice(-6)].filter(Boolean).join('_');
-        folderUrl = await admin('adminSavePdf', id, name, await toB64(await buildPdf(d, pdfB64, [s], sigs)));
+        folderUrl = await admin('adminSavePdf', id, name, await toB64(await buildPdf(d, pdfB64, [s], sigs, prog)));
       }
       $('#busy').textContent = '전체 합본 저장 중…';
-      var all = await buildPdf(d, pdfB64, d.submissions, sigs);
+      var all = await buildPdf(d, pdfB64, d.submissions, sigs, prog);
       var tooBig = all.length > 30 * 1024 * 1024;
       if (!tooBig) await admin('adminSavePdf', id, d.config.title + '_전체', await toB64(all));
       d.folderUrl = folderUrl;
