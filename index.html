@@ -545,6 +545,49 @@ async function editor(id, copying) {
     h('button', { text: '왼쪽 맞춤', title: '첫 번째로 선택한 항목의 왼쪽에 맞추기', onclick: function () { matchSel('x'); } }),
     h('button', { text: '위쪽 맞춤', title: '첫 번째로 선택한 항목의 위쪽에 맞추기', onclick: function () { matchSel('y'); } })];
 
+  // 선택한 항목의 종류·선택지·필수 여부를 한꺼번에 바꿉니다.
+  var bulkType = h('select', { disabled: locked, title: '선택한 항목의 종류를 한꺼번에 바꿉니다' },
+    h('option', { value: '', text: '종류 일괄 변경…' }),
+    Object.keys(TYPE_NAMES).map(function (k) { return h('option', { value: k, text: TYPE_NAMES[k] }); }));
+  var bulkOpts = h('textarea', { rows: 3, disabled: locked, placeholder: '선택지를 한 줄에 하나씩\n상\n중\n하' });
+  var bulkOptBox = h('div', {}, h('div', { className: 'muted', text: '선택한 모든 항목에 적용할 선택지' }), bulkOpts);
+  bulkOptBox.style.display = 'none';
+  bulkType.onchange = function () { bulkOptBox.style.display = bulkType.value === 'select' ? '' : 'none'; };
+  var bulkApplyBtn = h('button', { className: 'primary', text: '적용', disabled: locked, onclick: function () { applyBulkType(); } });
+  var bulkReq = [
+    h('button', { text: '모두 필수', onclick: function () { setRequired(true); } }),
+    h('button', { text: '모두 선택사항', onclick: function () { setRequired(false); } })];
+  function applyBulkType() {
+    if (locked) return toast('제출된 내용이 있는 문서는 종류를 바꿀 수 없습니다.', true);
+    if (!bulkType.value) return toast('바꿀 종류를 먼저 고르세요.', true);
+    if (!needSel()) return;
+    var opts = [];
+    if (bulkType.value === 'select') {
+      var seen = {};
+      opts = bulkOpts.value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(function (x) {
+        if (!x || seen[x]) return false; seen[x] = true; return true;
+      });
+      if (!opts.length) return toast('드롭박스는 선택지를 1개 이상 입력하세요.', true);
+    }
+    pushRaw(snap());
+    var t = bulkType.value, n = selSet.length;
+    selSet.forEach(function (f) {
+      f.type = t;
+      if (t === 'select') f.options = opts.slice();
+      // 종류에 맞게 칸이 너무 작지 않도록 최소 크기를 보정합니다.
+      if ((t === 'sign' || t === 'hand') && f.h < 0.045) f.h = Math.min(0.045, 1 - f.y);
+      if (t === 'multiline' && f.h < 0.08) { f.h = Math.min(0.08, 1 - f.y); f.w = Math.min(0.5, 1 - f.x); }
+    });
+    drawFields();
+    toast(n + '개를 "' + TYPE_NAMES[t] + '"(으)로 바꿨습니다. Ctrl+Z로 되돌릴 수 있습니다.');
+  }
+  function setRequired(v) {
+    if (!needSel()) return;
+    pushRaw(snap());
+    selSet.forEach(function (f) { f.required = v; });
+    drawFields();
+  }
+
   function strip(f) { var o = {}; Object.keys(f).forEach(function (k) { if (k !== 'el' && k !== 'item' && k !== 'chk') o[k] = f[k]; }); return o; }
   function snap() { return JSON.stringify(form.fields.map(strip)); }
   function syncHist() { undoBtn.disabled = !hist.length; redoBtn.disabled = !redo.length; }
@@ -806,6 +849,8 @@ async function editor(id, copying) {
         h('div', { className: 'toolbar' },
           h('div', { className: 'row' }, undoBtn, redoBtn, allBtn, delBtn, selInfo),
           h('div', { className: 'row' }, groupBtns),
+          h('div', { className: 'row' }, bulkType, bulkApplyBtn, bulkReq),
+          bulkOptBox,
           h('div', { className: 'muted', text: 'Shift·Ctrl+클릭, 또는 PDF 빈 곳을 끌어 여러 개 선택 · 선택 후 끌면 함께 이동, 오른쪽 아래 모서리를 끌면 함께 크기 조절 · 화살표 이동(Shift 크게, Alt 크기) · Delete 삭제 · Ctrl+Z 되돌리기' })),
         fieldList)));
 
