@@ -1312,6 +1312,40 @@ var TYPE_KO = { text: '일반', multiline: '여러 줄', number: '숫자', date:
 function narrow() { return window.matchMedia && window.matchMedia('(max-width: 700px)').matches; }
 var nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
+/** 작성 중 뒤로가기·새로고침·창 닫기로 내용이 사라지지 않게 먼저 경고합니다. */
+var submitted = false, guardOn = false, curClose = null;
+function dirty() { return !submitted && Object.keys(values).some(function (k) { return values[k]; }); }
+function askLeave() {
+  if (document.getElementById('leaveAsk')) return;
+  var ov = h('div', { className: 'overlay', id: 'leaveAsk' },
+    h('div', { className: 'sheet' },
+      h('h2', { text: '작성을 그만두시겠습니까?' }),
+      h('p', { text: '지금 나가면 입력한 내용이 모두 사라집니다. 제출하지 않은 내용은 복구할 수 없습니다.' }),
+      h('div', { className: 'nav' },
+        h('button', { type: 'button', className: 'primary', text: '계속 작성', onclick: function () { ov.remove(); } }),
+        h('button', { type: 'button', text: '나가기', onclick: function () { ov.remove(); leave(); } }))));
+  document.body.append(ov);
+}
+function leave() {
+  guardOn = false;
+  history.go(-2);
+}
+function startGuard() {
+  if (guardOn) return;
+  guardOn = true;
+  try { history.pushState({ fillGuard: 1 }, ''); } catch (e) {}
+  window.addEventListener('popstate', function () {
+    if (!guardOn) return;
+    try { history.pushState({ fillGuard: 1 }, ''); } catch (e) {}   // 이동을 막고 제자리에 둡니다
+    if (curClose) { curClose(); return; }                             // 입력창이 열려 있으면 입력창만 닫기
+    if (document.getElementById('leaveAsk')) return;
+    if (dirty()) askLeave(); else leave2();
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (dirty()) { e.preventDefault(); e.returnValue = ''; return ''; }
+  });
+}
+function leave2() { guardOn = false; history.go(-2); }
 function message(title, text) {
   app.textContent = '';
   app.append(h('main', {}, h('div', { className: 'card' }, h('h1', { text: title }), h('div', { text: text }))));
@@ -1374,6 +1408,7 @@ async function open() {
     applyMode();
     if (mode === 'doc') await draw();
     progress();
+    startGuard();
     busy(false);
   } catch (e) { fail(e); }
 }
@@ -1679,7 +1714,7 @@ function edit(f) {
     body = input;
     get = function () { return input.value.trim(); };
   }
-  var close = function () { overlay.remove(); if (vv) vv.removeEventListener('resize', fit); };
+  var close = function () { overlay.remove(); curClose = null; if (vv) vv.removeEventListener('resize', fit); };
   var vv = window.visualViewport;
   var fit = function () { if (!vv) return; overlay.style.top = vv.offsetTop + 'px'; overlay.style.height = vv.height + 'px'; overlay.style.bottom = 'auto'; };
   var sheet = h('form', { className: 'sheet', onsubmit: function (e) {
@@ -1715,6 +1750,7 @@ function edit(f) {
   });
   var overlay = h('div', { className: 'overlay' }, sheet);
   document.body.append(overlay);
+  curClose = close;
   if (vv) { vv.addEventListener('resize', fit); fit(); }
   if (input) input.focus();
 }
@@ -1732,6 +1768,7 @@ async function submit() {
   try {
     var r = await call('fillSubmit', BOOT.formId, who, values, nonce);
     busy(false);
+    submitted = true;
     message('제출되었습니다', new Date(r.at).toLocaleString('ko-KR') + '에 접수되었습니다. 창을 닫아도 됩니다.');
   } catch (e) { fail(e); }
   sending = false;
