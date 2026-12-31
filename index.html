@@ -88,6 +88,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbyfys3hexN2YyXOKEppDUJ9G7
   .item.sel{background:#fff6dc}
   .item>div{grid-column:1/-1}
   .item textarea{font-size:13px}
+  .pvwrap{position:fixed;inset:0;background:#e9edf3;z-index:30;display:flex;flex-direction:column}.pvbar{background:#fff;border-bottom:1px solid var(--line);padding:8px 12px;flex:none}.pvbody{flex:1;overflow:auto;padding:12px}.pvbody .page{margin:0 auto 12px}
   .listhead{display:grid;grid-template-columns:20px 52px 88px minmax(0,1fr) 34px 26px;gap:4px;font-size:12px;color:var(--muted);padding:2px 6px}.listhead input{margin:0}.listhead span{white-space:nowrap;overflow:hidden}
   .sheet.wide{max-width:760px}
   @media(max-width:900px){.panes{grid-template-columns:1fr;height:auto}.pane{max-height:75vh}.work.full .pane{max-height:none}}
@@ -1246,6 +1247,31 @@ async function status(id) {
       busy(false);
     } catch (e) { fail(e); }
   }
+  /** 완성된 PDF를 내려받지 않고 화면에서 바로 보여 줍니다. */
+  async function preview(subs, name) {
+    busy(true);
+    try {
+      if (!pdfB64) pdfB64 = await admin('adminGetPdf', id);
+      var bytes = await buildPdf(d, pdfB64, subs, sigs);
+      var doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes).slice(), isEvalSupported: false,
+        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/', cMapPacked: true }).promise;
+      var box = h('div', { className: 'pvbody' }), z = 1, label = h('span', { className: 'muted', text: '100%' });
+      var draw = async function () { label.textContent = Math.round(z * 100) + '%'; await renderPages(doc, box, z, 900); };
+      var closeIt = function () { ov.remove(); document.removeEventListener('keydown', onk); };
+      var onk = function (e) { if (e.key === 'Escape') closeIt(); };
+      var ov = h('div', { className: 'pvwrap' },
+        h('div', { className: 'pvbar row' },
+          h('b', { className: 'grow', text: name.replace(/\.pdf$/, '') + ' · 미리보기' }),
+          h('button', { text: '－', onclick: function () { z = Math.max(0.5, z - 0.25); draw(); } }), label,
+          h('button', { text: '＋', onclick: function () { z = Math.min(3, z + 0.25); draw(); } }),
+          h('button', { text: '다운로드', onclick: function () { download(bytes, name); } }),
+          h('button', { className: 'primary', text: '닫기', onclick: closeIt })),
+        box);
+      document.body.append(ov); document.addEventListener('keydown', onk);
+      await draw();
+      busy(false);
+    } catch (e) { fail(e); }
+  }
   async function saveToDrive() {
     busy(true);
     try {
@@ -1291,6 +1317,7 @@ async function status(id) {
       h('p', { className: 'row' },
         h('button', { className: 'primary', text: '전체를 PDF 하나로 받기', disabled: !d.submissions.length,
           onclick: function () { make(d.submissions, d.config.title + '_전체.pdf'); } }),
+        h('button', { text: '전체 미리보기', disabled: !d.submissions.length, onclick: function () { preview(d.submissions, d.config.title + '_전체.pdf'); } }),
         h('button', { text: '표(CSV)로 받기', disabled: !d.submissions.length, onclick: function () { downloadCsv(d); } }),
         ME.admin ? h('button', { text: '완성 PDF를 드라이브 폴더에 저장', disabled: !d.submissions.length, onclick: saveToDrive }) : null,
         ME.admin ? h('a', { href: d.sheetUrl, target: '_blank', text: '결과 스프레드시트 열기' }) : null,
@@ -1300,7 +1327,7 @@ async function status(id) {
         d.submissions.map(function (s) {
           return h('tr', {}, h('td', { text: s.name }), h('td', { text: s.code }),
             h('td', { text: new Date(s.at).toLocaleString('ko-KR') }),
-            h('td', {}, h('button', { text: 'PDF', onclick: function () { make([s], d.config.title + '_' + s.name + '.pdf'); } })));
+            h('td', {}, h('div', { className: 'row' }, h('button', { text: '미리보기', onclick: function () { preview([s], d.config.title + '_' + s.name + '.pdf'); } }), h('button', { text: 'PDF', onclick: function () { make([s], d.config.title + '_' + s.name + '.pdf'); } }))));
         })))),
     d.config.mode === 'roster' ? h('div', { className: 'card' },
       h('h2', { text: '명단 현황 · 미제출 ' + missing.length + '명' }),
