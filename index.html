@@ -1332,7 +1332,13 @@ var nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
 /** 작성 중 뒤로가기·새로고침·창 닫기로 내용이 사라지지 않게 먼저 경고합니다. */
 var submitted = false, guardOn = false, curClose = null, sheetAlpha = 1;
+var gPushed = false, sheetPushed = false, expectPop = 0;
 function dirty() { return !submitted && Object.keys(values).some(function (k) { return values[k]; }); }
+// 휴대폰 크롬은 "화면을 만지지 않고 추가한 기록"을 뒤로가기에서 건너뜁니다.
+// 그래서 기록(pushState)은 반드시 사용자가 누르거나 입력한 순간에만 추가합니다.
+function pushG() { if (gPushed || !guardOn || document.getElementById('leaveAsk')) return; try { history.pushState({ fillGuard: 1 }, ''); gPushed = true; } catch (e) {} }
+function pushSheet() { if (sheetPushed || !guardOn) return; try { history.pushState({ fillSheet: 1 }, ''); sheetPushed = true; } catch (e) {} }
+function popSheet() { if (!sheetPushed) return; sheetPushed = false; expectPop++; history.back(); }
 function askLeave() {
   if (document.getElementById('leaveAsk')) return;
   var ov = h('div', { className: 'overlay', id: 'leaveAsk' },
@@ -1340,30 +1346,31 @@ function askLeave() {
       h('h2', { text: '작성을 그만두시겠습니까?' }),
       h('p', { text: '지금 나가면 입력한 내용이 모두 사라집니다. 제출하지 않은 내용은 복구할 수 없습니다.' }),
       h('div', { className: 'nav' },
-        h('button', { type: 'button', className: 'primary', text: '계속 작성', onclick: function () { ov.remove(); } }),
-        h('button', { type: 'button', text: '나가기', onclick: function () { ov.remove(); leave(); } }))));
+        h('button', { type: 'button', className: 'primary', text: '계속 작성', onclick: function () { ov.remove(); pushG(); } }),
+        h('button', { type: 'button', text: '나가기', onclick: function () { ov.remove(); guardOn = false; history.go(-1); } }))));
   document.body.append(ov);
-}
-function leave() {
-  guardOn = false;
-  history.go(-2);
 }
 function startGuard() {
   if (guardOn) return;
   guardOn = true;
-  try { history.pushState({ fillGuard: 1 }, ''); } catch (e) {}
+  ['click', 'pointerup', 'touchend', 'keydown'].forEach(function (ev) { document.addEventListener(ev, pushG, { capture: true }); });
   window.addEventListener('popstate', function () {
     if (!guardOn) return;
-    try { history.pushState({ fillGuard: 1 }, ''); } catch (e) {}   // 이동을 막고 제자리에 둡니다
-    if (curClose) { curClose(); return; }                             // 입력창이 열려 있으면 입력창만 닫기
+    if (expectPop > 0) { expectPop--; return; }
+    if (sheetPushed) {                       // 입력창이 열린 채 뒤로가기: 입력창만 닫기
+      sheetPushed = false;
+      if (curClose) curClose(true);
+      return;
+    }
+    gPushed = false;                         // 문서 화면의 기록이 사라진 상태
     if (document.getElementById('leaveAsk')) return;
-    if (dirty()) askLeave(); else leave2();
+    if (dirty()) askLeave();
+    else { guardOn = false; history.go(-1); }
   });
   window.addEventListener('beforeunload', function (e) {
     if (dirty()) { e.preventDefault(); e.returnValue = ''; return ''; }
   });
 }
-function leave2() { guardOn = false; history.go(-2); }
 function message(title, text) {
   app.textContent = '';
   app.append(h('main', {}, h('div', { className: 'card' }, h('h1', { text: title }), h('div', { text: text }))));
@@ -1649,7 +1656,7 @@ function trimInk(canvas) {
 }
 
 function edit(f) {
-  if (curClose) curClose();
+  if (curClose) curClose(true);
   var body, get, input, dir = 1;
   var idx = fields.indexOf(f);
   if (f.type === 'sign' || f.type === 'hand') {
@@ -1733,14 +1740,16 @@ function edit(f) {
     body = input;
     get = function () { return input.value.trim(); };
   }
-  var close = function () { overlay.remove(); curClose = null; if (f.el) f.el.classList.remove('active'); if (f.card) f.card.classList.remove('active'); if (vv) vv.removeEventListener('resize', fit); };
+  var close = function (keep) { overlay.remove(); curClose = null; if (keep !== true) popSheet(); if (f.el) f.el.classList.remove('active'); if (f.card) f.card.classList.remove('active'); if (vv) vv.removeEventListener('resize', fit); };
   var vv = window.visualViewport;
   var fit = function () { if (!vv) return; overlay.style.top = vv.offsetTop + 'px'; overlay.style.height = vv.height + 'px'; overlay.style.bottom = 'auto'; };
   var sheet = h('form', { className: 'sheet', onsubmit: function (e) {
     e.preventDefault();
     var v = get();
     if (f.type === 'number' && v && !/^-?\d+(\.\d+)?$/.test(v.replace(/,/g, ''))) return toast('숫자만 입력하세요.', true);
-    values[f.id] = v; paint(f); progress(); close();
+    values[f.id] = v; paint(f); progress();
+    var nextF = fields[idx + dir];
+    close(dir !== 0 && !!nextF);
     // 엔터(또는 "다음")를 누르면 다음 항목 입력창을 바로 엽니다.
     var next = fields[idx + dir];
     if (dir !== 0 && next) {
@@ -1761,7 +1770,7 @@ function edit(f) {
       h('button', { className: 'primary', text: idx < fields.length - 1 ? '다음 ▶' : '확인' })),
     h('div', { className: 'sub' },
       h('button', { type: 'button', text: '확인(닫기)', onclick: function () { dir = 0; sheet.requestSubmit(); } }),
-      h('button', { type: 'button', text: '취소', onclick: close })));
+      h('button', { type: 'button', text: '취소', onclick: function () { close(); } })));
   // 드롭박스는 Enter로 제출되지 않는 브라우저가 있어 직접 처리하고, 여러 줄은 Ctrl+Enter로 넘어갑니다.
   sheet.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || e.isComposing) return;
@@ -1778,6 +1787,7 @@ function edit(f) {
   };
   document.body.append(overlay);
   curClose = close;
+  pushSheet();
   applyAlpha();
   // 문서 보기에서는 입력 중인 칸을 강조하고, 입력창에 가려지지 않게 화면 위쪽으로 올립니다.
   if (f.el) {
